@@ -4,3 +4,10 @@
 .offerNoteForm label{display:block;margin-bottom:6px}
 .offerNoteForm textarea{display:block;box-sizing:border-box;width:100%;margin-bottom:14px;padding:10px;border:1px solid #64748b;border-radius:8px;font:inherit;color:#18322e;background:#fff;resize:vertical}
 .shareLinkRow>div{min-width:0}
+.offerManagerPrices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.offerManagerPrices fieldset{min-width:0;margin:0;padding:8px 12px;border:1px solid #d8e1dc;border-radius:8px}
+.offerManagerPrices legend{font-weight:600;padding:0 4px}
+.offerPriceRange{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.offerPriceRange input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:8px;border:1px solid #64748b;border-radius:8px;font:inherit;color:#18322e;background:#fff}
+.offerMailRecipient{margin-top:12px;font-size:14px}
+@media(max-width:650px){.offerManagerPrices{grid-template-columns:1fr}}
