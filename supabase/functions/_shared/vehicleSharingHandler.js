@@ -23,7 +23,7 @@ async function saveManagerReply(link, body, reply) {
   }
   const note = body.note.trim();
   const current = link.payload.managerResponse || {};
-  const { prices, error } = readManagerPrices(body.prices === undefined ? current.prices : body.prices, submitting);
+  const { prices, error } = readManagerPrices(body.prices === undefined ? current.prices : body.prices);
   if (error) return reply({ error }, 400);
   const samePrices = values => JSON.stringify(prices) === JSON.stringify(readManagerPrices(values).prices);
   if (submitting && current.submission?.note === note && samePrices(current.submission.prices)

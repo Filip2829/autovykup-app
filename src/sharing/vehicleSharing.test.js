@@ -188,7 +188,6 @@ test('manager submissions are available to staff and stay separate from further 
   const action = (name, body) => call(handler, { action: name, token, note: 'Ověřit při výkupu.', ...body }, false);
   const prices = { buyMin: '100 000', buyMax: '110000', saleMin: 130000, saleMax: 145000 };
   assert.equal((await action('submit-manager-valuation', { revision: 0, prices: { ...prices, buyMax: 90000 } })).status, 400);
-  assert.equal((await action('submit-manager-valuation', { revision: 0, prices: { ...prices, saleMin: '' } })).status, 400);
   const saved = await action('save-manager-note', { revision: 0, prices });
   assert.equal(saved.data.prices.buyMin, 100000);
   assert.deepEqual((await view()).data.managerNote.prices, saved.data.prices);
@@ -210,6 +209,26 @@ test('manager submissions are available to staff and stay separate from further 
   await call(handler, { action: 'revoke', linkId: id });
   assert.equal((await submit(resubmitted.data.revision)).status, 409);
   assert.equal((await list()).manager_submission.prices.saleMax, 146000);
+});
+
+test('manager can submit a note alone or submit individual prices without ranges', async () => {
+  const db = database();
+  const handler = createSharingHandler({ db, projectUrl: project });
+  const { data: { token } } = await call(handler, {
+    action: 'create', ...context, ...opts(fixture()), audience: 'manager', days: 7, confirm: true,
+  });
+  const submit = (revision, prices) => call(handler, {
+    action: 'submit-manager-valuation', token, revision, prices, note: 'Prověřit servisní historii.',
+  }, false);
+  const noteOnly = await submit(0, {});
+  assert.equal(noteOnly.status, 200);
+  assert.deepEqual(noteOnly.data.prices, { buyMin: null, buyMax: null, saleMin: null, saleMax: null });
+  const partial = await submit(noteOnly.data.revision, { buyMin: '150 000', saleMax: '200 000' });
+  assert.equal(partial.status, 200);
+  assert.deepEqual(partial.data.prices, { buyMin: 150000, buyMax: null, saleMin: null, saleMax: 200000 });
+  const listed = await call(handler, { action: 'list', ...context });
+  assert.deepEqual(listed.data.links[0].manager_submission.prices, partial.data.prices);
+  assert.equal(listed.data.links[0].manager_submission.note, 'Prověřit servisní historii.');
 });
 
 test('manager links can share saved valuation data from a request before conversion or attachment upload', () => {

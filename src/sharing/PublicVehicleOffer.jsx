@@ -18,7 +18,7 @@ function ManagerReplyForm({ token, initialNote }) {
   async function save(event) {
     event.preventDefault();
     const submitting = event.nativeEvent.submitter?.value === 'submit';
-    const parsed = readManagerPrices(prices, submitting);
+    const parsed = readManagerPrices(prices);
     setStatus('');
     if (parsed.error) { setError(parsed.error); return; }
     setBusy(submitting ? 'submit' : 'save');
@@ -40,13 +40,14 @@ function ManagerReplyForm({ token, initialNote }) {
 
   return <section className="offerCard">
     <h2>Nacenění od manažera</h2>
+    <p>Ceny jsou nepovinné. Jednu částku zadejte do pole „Cena / od“.</p>
     <form className="offerNoteForm" onSubmit={save}>
       <div className="offerManagerPrices">
         {managerPriceRanges.map(({ label, min, max }) => (
           <fieldset key={min} disabled={Boolean(busy)}>
             <legend>{label}</legend>
             <div className="offerPriceRange">
-              <label>Od (Kč)<input type="text" inputMode="numeric" name={min} value={prices[min] ?? ''}
+              <label>Cena / od (Kč)<input type="text" inputMode="numeric" name={min} value={prices[min] ?? ''}
                 onChange={event => { setPrices({ ...prices, [min]: event.target.value }); setStatus(''); }} /></label>
               <label>Do (Kč)<input type="text" inputMode="numeric" name={max} value={prices[max] ?? ''}
                 onChange={event => { setPrices({ ...prices, [max]: event.target.value }); setStatus(''); }} /></label>

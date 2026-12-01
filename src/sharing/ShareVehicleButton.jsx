@@ -126,12 +126,14 @@ export default function ShareVehicleButton({ sourceType, sourceId, disabled = fa
             <summary>Odeslané nacenění manažera</summary>
             <small>{new Date(link.manager_submission.submittedAt).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })}</small>
             <dl className="shareManagerResult">
-              {managerPriceRanges.map(({ label, min, max }) => (
-                <div key={min}>
-                  <dt>{label}</dt>
-                  <dd>{formatVehiclePriceRange(link.manager_submission.prices[min], link.manager_submission.prices[max])}</dd>
-                </div>
-              ))}
+              {managerPriceRanges.map(({ label, min, max }) => {
+                const from = link.manager_submission.prices[min];
+                const to = link.manager_submission.prices[max];
+                const amount = from == null && to != null
+                  ? `do ${formatVehiclePriceRange(to)}`
+                  : formatVehiclePriceRange(from, to, 'Neuvedeno');
+                return <div key={min}><dt>{label}</dt><dd>{amount}</dd></div>;
+              })}
             </dl>
             {link.manager_submission.note && <p className="offerMessage">{link.manager_submission.note}</p>}
           </details> : link.manager_note && <details><summary>Rozpracovaná poznámka manažera</summary><p className="offerMessage">{link.manager_note}</p></details>)}

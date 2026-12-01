@@ -3,7 +3,7 @@ export const managerPriceRanges = [
   { label: 'Prodejní cena', min: 'saleMin', max: 'saleMax' },
 ];
 
-export function readManagerPrices(input, required = false) {
+export function readManagerPrices(input) {
   const prices = {};
   for (const { min, max, label } of managerPriceRanges) {
     for (const key of [min, max]) {
@@ -14,9 +14,6 @@ export function readManagerPrices(input, required = false) {
         return { error: `${label}: zadejte celou nezápornou částku v Kč.` };
       }
       prices[key] = digits ? Number(digits) : null;
-    }
-    if (required && (prices[min] === null || prices[max] === null)) {
-      return { error: `${label}: vyplňte cenu od i do.` };
     }
     if (prices[min] !== null && prices[max] !== null && prices[max] < prices[min]) {
       return { error: `${label}: cena do musí být stejná nebo vyšší než cena od.` };
