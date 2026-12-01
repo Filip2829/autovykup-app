@@ -2,46 +2,35 @@ import { useEffect, useState } from 'react';
 import { sharingApi } from './sharingApi.js';
 import ManagerValuationDetails from './ManagerValuationDetails.jsx';
 import { companyProfile } from '../marketing/config/companyProfile.js';
-import { managerPriceRanges, managerValuationEmail, managerValuationRecipient, readManagerPrices } from '../../supabase/functions/_shared/managerValuationReply.js';
+import { managerPriceRanges, readManagerPrices } from '../../supabase/functions/_shared/managerValuationReply.js';
 import './sharing.css';
 
 const labels = { vin: 'VIN', spz: 'SPZ', year: 'Rok', km: 'Nájezd km', fuel: 'Palivo', engine: 'Motorizace', transmission: 'Převodovka', drive: 'Pohon', powerKw: 'Výkon kW', color: 'Barva' };
 
-function ManagerReplyForm({ token, vehicle, initialNote, emailAvailable }) {
+function ManagerReplyForm({ token, initialNote }) {
   const [note, setNote] = useState(initialNote.note);
   const [prices, setPrices] = useState(initialNote.prices || {});
   const [saved, setSaved] = useState(initialNote);
   const [busy, setBusy] = useState('');
-  const [emailDraft, setEmailDraft] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
   async function save(event) {
     event.preventDefault();
-    const sending = event.nativeEvent.submitter?.value === 'send';
-    const preparingEmail = sending && !emailAvailable;
-    const parsed = readManagerPrices(prices, sending);
+    const submitting = event.nativeEvent.submitter?.value === 'submit';
+    const parsed = readManagerPrices(prices, submitting);
     setStatus('');
-    setEmailDraft('');
     if (parsed.error) { setError(parsed.error); return; }
-    setBusy(sending ? 'send' : 'save');
+    setBusy(submitting ? 'submit' : 'save');
     setError('');
     try {
-      const result = await sharingApi(sending && emailAvailable ? 'send-manager-valuation' : 'save-manager-note', {
+      const result = await sharingApi(submitting ? 'submit-manager-valuation' : 'save-manager-note', {
         token, note, prices: parsed.prices, revision: saved.revision,
       });
       setNote(result.note);
       setPrices(result.prices);
       setSaved(result);
-      if (result.sendError) setError(result.sendError);
-      else if (preparingEmail) {
-        const { subject, text } = managerValuationEmail(vehicle, result.prices, '', token);
-        const draft = `mailto:${managerValuationRecipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-        setEmailDraft(draft);
-        setStatus('Nacenění bylo uloženo. Odeslání potvrďte v e-mailové aplikaci.');
-        window.location.href = draft;
-      }
-      else setStatus(sending ? 'Nacenění bylo odesláno výkupčímu.' : 'Nacenění bylo uloženo.');
+      setStatus(submitting ? 'Nacenění bylo odesláno do AutoVýkupu.' : 'Koncept byl uložen.');
     } catch (e) {
       setError(e.message);
     } finally {
@@ -58,27 +47,24 @@ function ManagerReplyForm({ token, vehicle, initialNote, emailAvailable }) {
             <legend>{label}</legend>
             <div className="offerPriceRange">
               <label>Od (Kč)<input type="text" inputMode="numeric" name={min} value={prices[min] ?? ''}
-                onChange={event => { setPrices({ ...prices, [min]: event.target.value }); setStatus(''); setEmailDraft(''); }} /></label>
+                onChange={event => { setPrices({ ...prices, [min]: event.target.value }); setStatus(''); }} /></label>
               <label>Do (Kč)<input type="text" inputMode="numeric" name={max} value={prices[max] ?? ''}
-                onChange={event => { setPrices({ ...prices, [max]: event.target.value }); setStatus(''); setEmailDraft(''); }} /></label>
+                onChange={event => { setPrices({ ...prices, [max]: event.target.value }); setStatus(''); }} /></label>
             </div>
           </fieldset>
         ))}
       </div>
       <label htmlFor="manager-note">Poznámka k nacenění</label>
       <textarea id="manager-note" value={note} maxLength={2000} rows={5} disabled={Boolean(busy)}
-        onChange={event => { setNote(event.target.value); setStatus(''); setEmailDraft(''); }} />
+        onChange={event => { setNote(event.target.value); setStatus(''); }} />
       <div className="shareActions">
-        <button type="submit" value="save" disabled={Boolean(busy)}>{busy === 'save' ? 'Ukládám…' : 'Uložit nacenění'}</button>
-        <button type="submit" value="send" disabled={Boolean(busy)}>
-          {busy === 'send' ? 'Zpracovávám…' : emailAvailable ? 'Odeslat výkupčímu' : 'Otevřít e-mail výkupčímu'}
+        <button type="submit" value="save" disabled={Boolean(busy)}>{busy === 'save' ? 'Ukládám…' : 'Uložit koncept'}</button>
+        <button type="submit" value="submit" disabled={Boolean(busy)}>
+          {busy === 'submit' ? 'Odesílám…' : 'Odeslat'}
         </button>
       </div>
-      <p className="offerMailRecipient">{emailAvailable
-        ? `Příjemce: ${managerValuationRecipient}`
-        : `Zpráva pro ${managerValuationRecipient} se otevře v e-mailové aplikaci. Tam ji odešlete.`}</p>
       {status && <p role="status">{status}</p>}
-      {emailDraft && <a href={emailDraft}>Znovu otevřít předvyplněný e-mail</a>}
+      {saved.submittedAt && <p>Naposledy odesláno {new Date(saved.submittedAt).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })}</p>}
       {error && <p role="alert" className="shareError">{error}</p>}
     </form>
   </section>;
@@ -107,9 +93,7 @@ export default function PublicVehicleOffer() {
       {data.audience === 'manager' && data.managerNote && <ManagerReplyForm
         key={`${data.token}:${data.managerNote.revision}`}
         token={data.token}
-        vehicle={data.vehicle}
         initialNote={data.managerNote}
-        emailAvailable={data.emailAvailable}
       />}
       {data.missing.length > 0 && <p className="shareWarning">Dosud nedodané podklady: {data.missing.join(', ')}.</p>}
       <section className="offerCard"><h2>Fotografie vozu ({data.files.filter(f => f.kind === 'photo').length})</h2><div className="offerPhotos">{data.files.filter(f => f.kind === 'photo' && f.url).map(f => <a href={f.url} key={f.id} target="_blank" rel="noreferrer"><img src={f.url} alt={f.title} loading="lazy" /><span>{f.title} ↗</span></a>)}</div></section>

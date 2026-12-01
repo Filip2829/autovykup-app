@@ -1,7 +1,7 @@
 import { buildSharedSnapshot, loadShareSource, shareCompleteness, signShareFiles, validateShareUpload } from './vehicleSharing.js';
-import { managerValuationEmail, readManagerPrices } from './managerValuationReply.js';
+import { readManagerPrices } from './managerValuationReply.js';
 
-export function createSharingHandler({ db, projectUrl, sendManagerEmail, now = () => Date.now() }) {
+export function createSharingHandler({ db, projectUrl, now = () => Date.now() }) {
 const origins = new Set(['https://autovykup-app.vercel.app', 'https://autovykup-app-filip-s-projects24.vercel.app', 'https://autovykup-app-git-main-filip-s-projects24.vercel.app']);
 const hash = async (token) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))).map(b => b.toString(16).padStart(2, '0')).join('');
 const checked = async (q) => { const { data, error } = await q; if (error) throw error; return data; };
@@ -10,61 +10,37 @@ const managerReply = (link) => ({
   note: link.manager_note,
   revision: link.manager_note_revision,
   prices: link.payload.managerResponse?.prices || {},
-  sentAt: link.payload.managerResponse?.delivery?.sentAt || null,
+  submittedAt: link.payload.managerResponse?.submission?.submittedAt || null,
 });
-
-async function updateManagerReply(link, note, managerResponse, activeOnly) {
-  let update = db.from('vehicle_share_links').update({
-    manager_note: note,
-    manager_note_revision: link.manager_note_revision + 1,
-    payload: { ...link.payload, managerResponse },
-  }).eq('id', link.id).eq('audience', 'manager').eq('manager_note_revision', link.manager_note_revision);
-  if (activeOnly) update = update.is('revoked_at', null).gt('expires_at', new Date(now()).toISOString());
-  return checked(update.select(linkColumns).maybeSingle());
-}
 
 async function saveManagerReply(link, body, reply) {
   const conflict = () => reply({ error: 'Odkaz už nemusí platit nebo nacenění mezitím někdo upravil. Obnovte podklady.' }, 409);
   if (!link || link.audience !== 'manager' || link.revoked_at || Date.parse(link.expires_at) <= now()) return conflict();
-  const sending = body.action === 'send-manager-valuation';
+  const submitting = body.action === 'submit-manager-valuation';
   if (typeof body.note !== 'string' || body.note.length > 2000 || body.note.includes('\0')
     || !Number.isInteger(body.revision) || body.revision < 0) {
     return reply({ error: 'Zkontrolujte poznámku a obnovte podklady.' }, 400);
   }
   const note = body.note.trim();
   const current = link.payload.managerResponse || {};
-  const { prices, error } = readManagerPrices(body.prices === undefined ? current.prices : body.prices, sending);
+  const { prices, error } = readManagerPrices(body.prices === undefined ? current.prices : body.prices, submitting);
   if (error) return reply({ error }, 400);
-  const valuation = { ...current, prices };
-  const delivery = current.delivery;
-  const fingerprint = sending ? await hash(JSON.stringify({ prices, note })) : null;
-  if (sending && fingerprint === delivery?.fingerprint && delivery.sentAt && note === link.manager_note
-    && JSON.stringify(prices) === JSON.stringify(readManagerPrices(current.prices).prices)) return reply(managerReply(link));
-  if (link.manager_note_revision !== body.revision || body.revision >= 2147483646) return conflict();
-  if (delivery?.sending && now() - delivery.startedAt < 20000) {
-    return reply({ error: 'E-mail se právě odesílá. Za chvíli obnovte podklady.' }, 409);
-  }
-  if (!sending) {
-    const saved = await updateManagerReply(link, note, valuation, true);
-    return saved ? reply(managerReply(saved)) : conflict();
-  }
-  if (!sendManagerEmail) return reply({ error: 'Přímé odesílání není nastavené. Použijte e-mailovou aplikaci.' }, 503);
-  if (delivery && fingerprint !== delivery.fingerprint && now() - delivery.startedAt < 60000) {
-    return reply({ error: 'Další e-mail můžete odeslat nejdříve za minutu od předchozího pokusu.' }, 429);
-  }
-  const attempt = { fingerprint, startedAt: now(), sending: true, sentAt: null };
-  const reserved = await updateManagerReply(link, note, { ...valuation, delivery: attempt }, true);
-  if (!reserved) return conflict();
-  let sentAt = null;
-  try {
-    await sendManagerEmail(managerValuationEmail(link.payload.vehicle, prices, note, body.token), `manager-valuation/${link.id}/${fingerprint}`);
-    sentAt = new Date(now()).toISOString();
-  } catch {
-    // Keep the draft and let the next attempt reuse the provider's idempotency key.
-  }
-  const saved = await updateManagerReply(reserved, note, { ...valuation, delivery: { ...attempt, sending: false, sentAt } }, false);
-  if (!saved) return conflict();
-  return reply({ ...managerReply(saved), ...(sentAt ? {} : { sendError: 'Nacenění je uložené. E-mail se nepodařilo odeslat, zkuste odeslání znovu.' }) });
+  const samePrices = values => JSON.stringify(prices) === JSON.stringify(readManagerPrices(values).prices);
+  if (submitting && current.submission?.note === note && samePrices(current.submission.prices)
+    && note === link.manager_note && samePrices(current.prices)) return reply(managerReply(link));
+  if (link.manager_note_revision !== body.revision || body.revision >= 2147483647) return conflict();
+  const managerResponse = {
+    ...current,
+    prices,
+    ...(submitting ? { submission: { prices, note, submittedAt: new Date(now()).toISOString() } } : {}),
+  };
+  const saved = await checked(db.from('vehicle_share_links').update({
+    manager_note: note,
+    manager_note_revision: link.manager_note_revision + 1,
+    payload: { ...link.payload, managerResponse },
+  }).eq('id', link.id).eq('audience', 'manager').eq('manager_note_revision', link.manager_note_revision)
+    .is('revoked_at', null).gt('expires_at', new Date(now()).toISOString()).select(linkColumns).maybeSingle());
+  return saved ? reply(managerReply(saved)) : conflict();
 }
 
 return async (req) => {
@@ -81,7 +57,7 @@ return async (req) => {
     while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 14500000) { await reader.cancel(); return reply({ error: 'Požadavek je příliš velký.' }, 413); } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset = 0; for (const part of chunks) { bytes.set(part, offset); offset += part.length; }
     const b = JSON.parse(new TextDecoder().decode(bytes));
-    if (['view', 'save-manager-note', 'send-manager-valuation'].includes(b.action)) {
+    if (['view', 'save-manager-note', 'submit-manager-valuation'].includes(b.action)) {
       if (!/^[a-f0-9]{64}$/.test(b.token || '')) return reply({ error: 'Odkaz není dostupný nebo jeho platnost skončila.' }, 404);
       const tokenHash = await hash(b.token);
       const link = await checked(db.from('vehicle_share_links').select(linkColumns).eq('token_hash', tokenHash).maybeSingle());
@@ -89,7 +65,7 @@ return async (req) => {
       if (!link || link.revoked_at || Date.parse(link.expires_at) <= now()) return reply({ error: 'Odkaz není dostupný nebo jeho platnost skončila.' }, 404);
       const offer = await signShareFiles(db, { ...link.payload, audience: link.audience }, link.expires_at);
       return reply(link.audience === 'manager'
-        ? { ...offer, managerNote: managerReply(link), emailAvailable: Boolean(sendManagerEmail) }
+        ? { ...offer, managerNote: managerReply(link) }
         : offer);
     }
     if (!['preview', 'create', 'list', 'revoke', 'upload'].includes(b.action)) return reply({ error: 'Neznámá operace.' }, 400);
@@ -124,7 +100,9 @@ return async (req) => {
       return reply({ ...preview, managerValuation: source.managerValuation });
     }
     const column = b.sourceType === 'car' ? 'car_id' : 'request_id';
-    if (b.action === 'list') return reply({ links: await checked(db.from('vehicle_share_links').select('id,audience,created_at,expires_at,revoked_at,manager_note').eq(column, b.sourceId).order('created_at', { ascending: false }).limit(50)) });
+    if (b.action === 'list') return reply({ links: await checked(db.from('vehicle_share_links')
+      .select('id,audience,created_at,expires_at,revoked_at,manager_note,manager_submission:payload->managerResponse->submission')
+      .eq(column, b.sourceId).order('created_at', { ascending: false }).limit(50)) });
     if (b.confirm !== true) return reply({ error: 'Potvrďte sdílení vybraných podkladů.' }, 400);
     const days = Number(b.days); if (![1, 7, 14, 30].includes(days)) return reply({ error: 'Vyberte platnost odkazu.' }, 400);
     const snapshot = buildSharedSnapshot(source, b);

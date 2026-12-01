@@ -1,6 +1,3 @@
-import { priceLabel } from './onlineValuation.js';
-
-export const managerValuationRecipient = 'filip.kralik@opportunity.cz';
 export const managerPriceRanges = [
   { label: 'Výkupní cena', min: 'buyMin', max: 'buyMax' },
   { label: 'Prodejní cena', min: 'saleMin', max: 'saleMax' },
@@ -26,20 +23,4 @@ export function readManagerPrices(input, required = false) {
     }
   }
   return { prices };
-}
-
-export function managerValuationEmail(vehicle, prices, note, token) {
-  const name = String(vehicle.name || 'Vozidlo').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
-  return {
-    to: [managerValuationRecipient],
-    subject: `Nacenění manažera – ${name}`,
-    text: [
-      `Vozidlo: ${name}`,
-      vehicle.vin && `VIN: ${vehicle.vin}`,
-      vehicle.spz && `SPZ: ${vehicle.spz}`,
-      ...managerPriceRanges.map(({ label, min, max }) => `${label}: ${priceLabel(prices[min], prices[max])}`),
-      `\nVyplněný formulář:\nhttps://autovykup-app.vercel.app/nabidka-vozu#${token}`,
-      note && `\nPoznámka manažera:\n${note}`,
-    ].filter(Boolean).join('\n'),
-  };
 }

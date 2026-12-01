@@ -88,9 +88,9 @@ function database() {
       async remove() { return { data: {}, error: null }; },
     }; } },
     from(table) {
-      const filters = []; let mode = 'read', payload, single = false;
+      const filters = []; let mode = 'read', payload, single = false, selection = '*';
       const q = {
-        select() { return q; }, order() { return q; }, limit() { return q; },
+        select(columns = '*') { selection = columns; return q; }, order() { return q; }, limit() { return q; },
         eq(k,v) { filters.push(row => String(row[k]) === String(v)); return q; },
         is(k,v) { filters.push(row => row[k] === v); return q; },
         gt(k,v) { filters.push(row => row[k] > v); return q; },
@@ -105,6 +105,10 @@ function database() {
             tables[table].push(row); rows = [row];
           }
           if (mode === 'update') rows.forEach(row => Object.assign(row, structuredClone(payload)));
+          if (selection !== '*') rows = rows.map(row => Object.fromEntries(selection.split(',').map(column => {
+            const [label, path = label] = column.split(':');
+            return [label, path.split('->').reduce((value, key) => value?.[key], row) ?? null];
+          })));
           return { data: structuredClone(single ? rows[0] || null : rows), error: null };
         }).then(resolve,reject); },
       }; return q;
@@ -126,7 +130,7 @@ test('whole share flow: preview, create, anonymous view, revoke and deny further
   const view = await call(handler, { action: 'view', token: created.data.token }, false); assert.equal(view.status, 200); assert.equal(view.data.files.length, 3);
   assert.ok(!JSON.stringify(view.data).includes('SECRET')); assert.equal(view.headers.get('cache-control'), 'no-store');
   assert.equal(view.data.managerValuation, undefined); assert.equal(view.data.managerNote, undefined);
-  assert.equal((await call(handler, { action: 'send-manager-valuation', token: created.data.token }, false)).status, 409);
+  assert.equal((await call(handler, { action: 'submit-manager-valuation', token: created.data.token }, false)).status, 409);
   assert.equal((await call(handler, { action: 'save-manager-note', token: created.data.token, note: 'Zkusit výkup', revision: 0 }, false)).status, 409);
   assert.ok(db.signed.every(s => s.ttl <= 300));
   assert.equal((await call(handler, { action: 'revoke', linkId: created.data.id })).status, 200);
@@ -154,14 +158,13 @@ test('manager share includes saved pricing and damage, and accepts a note only o
   assert.ok(data.managerValuation.damage.some(item => item.text === 'Zkontrolovat při prohlídce'));
   assert.equal(data.message, 'Prověřit výkup');
   assert.ok(!/SECRET|PRIVATE|private@example/.test(JSON.stringify(data)));
-  assert.deepEqual(data.managerNote, { note: '', revision: 0, prices: {}, sentAt: null });
-  assert.equal(data.emailAvailable, false);
+  assert.deepEqual(data.managerNote, { note: '', revision: 0, prices: {}, submittedAt: null });
   assert.equal((await call(handler, {
     action: 'send-manager-valuation', token, revision: 0, note: '', prices: { buyMin: 1, buyMax: 2, saleMin: 3, saleMax: 4 },
-  }, false)).status, 503);
+  }, false)).status, 400);
   assert.equal((await save(0, 'a'.repeat(2001))).status, 400);
   assert.deepEqual((await save(0, '  Prověřeno\nOdhad potvrzen  ')).data, {
-    note: 'Prověřeno\nOdhad potvrzen', revision: 1, prices: { buyMin: null, buyMax: null, saleMin: null, saleMax: null }, sentAt: null,
+    note: 'Prověřeno\nOdhad potvrzen', revision: 1, prices: { buyMin: null, buyMax: null, saleMin: null, saleMax: null }, submittedAt: null,
   });
   assert.equal((await save(0, 'Přepsat novější poznámku')).status, 409);
   assert.equal((await view()).data.managerNote.note, 'Prověřeno\nOdhad potvrzen');
@@ -175,49 +178,38 @@ test('manager share includes saved pricing and damage, and accepts a note only o
   assert.equal((await save(1, 'Po zneplatnění')).status, 409);
 });
 
-test('manager prices can be drafted and explicitly sent only to the configured buyer address', async () => {
+test('manager submissions are available to staff and stay separate from further draft edits', async () => {
   const db = database();
-  const messages = [];
-  const handler = createSharingHandler({ db, projectUrl: project, sendManagerEmail: async (email, key) => { messages.push({ email, key }); } });
+  const handler = createSharingHandler({ db, projectUrl: project });
   const created = await call(handler, { action: 'create', ...context, ...opts(fixture()), audience: 'manager', days: 7, confirm: true });
-  const { token } = created.data;
+  const { token, id } = created.data;
   const view = () => call(handler, { action: 'view', token }, false);
+  const list = async () => (await call(handler, { action: 'list', ...context })).data.links[0];
   const action = (name, body) => call(handler, { action: name, token, note: 'Ověřit při výkupu.', ...body }, false);
   const prices = { buyMin: '100 000', buyMax: '110000', saleMin: 130000, saleMax: 145000 };
-  assert.equal((await view()).data.emailAvailable, true);
-  assert.equal((await action('send-manager-valuation', { revision: 0, prices: { ...prices, buyMax: 90000 } })).status, 400);
-  assert.equal((await action('send-manager-valuation', { revision: 0, prices: { ...prices, saleMin: '' } })).status, 400);
+  assert.equal((await action('submit-manager-valuation', { revision: 0, prices: { ...prices, buyMax: 90000 } })).status, 400);
+  assert.equal((await action('submit-manager-valuation', { revision: 0, prices: { ...prices, saleMin: '' } })).status, 400);
   const saved = await action('save-manager-note', { revision: 0, prices });
   assert.equal(saved.data.prices.buyMin, 100000);
   assert.deepEqual((await view()).data.managerNote.prices, saved.data.prices);
-  assert.equal(messages.length, 0);
-  const send = () => action('send-manager-valuation', { revision: saved.data.revision, prices, to: 'wrong@example.invalid' });
-  const sent = await send();
+  assert.equal((await list()).manager_submission, null);
+  const submit = (revision, values = prices) => action('submit-manager-valuation', { revision, prices: values });
+  const sent = await submit(saved.data.revision);
   assert.equal(sent.status, 200);
-  assert.ok(sent.data.sentAt);
-  assert.deepEqual(messages[0].email.to, ['filip.kralik@opportunity.cz']);
-  assert.match(messages[0].email.text, /Renault Clio[\s\S]*VIN:[\s\S]*Výkupní cena:[\s\S]*Prodejní cena:[\s\S]*Ověřit při výkupu/);
-  assert.ok(messages[0].email.text.includes(`https://autovykup-app.vercel.app/nabidka-vozu#${token}`));
-  assert.equal((await send()).data.sentAt, sent.data.sentAt);
-  assert.equal(messages.length, 1);
-  assert.equal((await action('send-manager-valuation', { revision: sent.data.revision, prices: { ...prices, saleMax: 146000 } })).status, 429);
-});
-
-test('mail failure keeps the draft, and retrying the submission uses the same idempotency key', async () => {
-  const db = database();
-  const keys = [];
-  const handler = createSharingHandler({ db, projectUrl: project, sendManagerEmail: async (_, key) => {
-    keys.push(key);
-    if (keys.length === 1) throw new Error('test mail failure');
-  } });
-  const { data: { token } } = await call(handler, { action: 'create', ...context, ...opts(fixture()), audience: 'manager', days: 7, confirm: true });
-  const send = revision => call(handler, { action: 'send-manager-valuation', token, revision, note: '', prices: { buyMin: 1, buyMax: 1, saleMin: 2, saleMax: 3 } }, false);
-  const first = await send(0);
-  assert.match(first.data.sendError, /uložené/);
-  assert.equal(first.data.prices.saleMax, 3);
-  assert.equal(first.data.sentAt, null);
-  assert.ok((await send(first.data.revision)).data.sentAt);
-  assert.equal(keys[0], keys[1]);
+  assert.ok(sent.data.submittedAt);
+  const submission = { note: 'Ověřit při výkupu.', prices: saved.data.prices, submittedAt: sent.data.submittedAt };
+  assert.deepEqual((await list()).manager_submission, submission);
+  assert.equal((await view()).data.managerNote.submittedAt, sent.data.submittedAt);
+  assert.deepEqual((await submit(saved.data.revision)).data, sent.data);
+  assert.equal((await submit(saved.data.revision, { ...prices, saleMax: 146000 })).status, 409);
+  const changed = await action('save-manager-note', { revision: sent.data.revision, note: 'Nový koncept', prices: { ...prices, saleMax: 146000 } });
+  assert.deepEqual((await list()).manager_submission, submission);
+  const resubmitted = await submit(changed.data.revision, changed.data.prices);
+  assert.equal(resubmitted.status, 200);
+  assert.equal((await list()).manager_submission.prices.saleMax, 146000);
+  await call(handler, { action: 'revoke', linkId: id });
+  assert.equal((await submit(resubmitted.data.revision)).status, 409);
+  assert.equal((await list()).manager_submission.prices.saleMax, 146000);
 });
 
 test('manager links can share saved valuation data from a request before conversion or attachment upload', () => {
