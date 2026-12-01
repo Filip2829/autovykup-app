@@ -2,6 +2,12 @@ import { shots } from './onlineValuation.js';
 
 const buckets = new Set(['car-photos', 'vehicle-documents', 'valuation-photos']);
 const tpShots = new Set(['registration_front', 'registration_back']);
+const valuationPrices = [
+  ['Představa zákazníka', 'customer_expected_price', 'customer_expected_price_max'],
+  ['Návrh výkupní ceny', 'buy_estimate', 'buy_estimate_max'],
+  ['Návrh prodejní ceny', 'sale_estimate', 'sale_estimate_max'],
+  ['Potvrzená výkupní cena', 'approved_price', 'approved_price_max'],
+];
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 const value = (...values) => values.map(text).find(Boolean) || '';
@@ -12,6 +18,35 @@ function normalizedDate(raw) {
   const czech = input.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   const date = czech ? `${czech[3]}-${czech[2].padStart(2,'0')}-${czech[1].padStart(2,'0')}` : input;
   return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date ? date : '';
+}
+
+function buildManagerValuation(car, data, pricing, preferRequest) {
+  const damage = car?.damage_report || {};
+  const history = car?.cebia_history || {};
+  return {
+    date: normalizedDate(car?.valuation_date),
+    prices: [
+      ...valuationPrices.map(([label, minKey, maxKey]) => {
+        const carMin = text(car?.[minKey]);
+        const requestMin = value(pricing[minKey], minKey === 'customer_expected_price' ? data[minKey] : '');
+        return carMin && (!preferRequest || !requestMin)
+          ? { label, min: carMin, max: text(car[maxKey]) }
+          : { label, min: requestMin, max: text(pricing[maxKey]) };
+      }),
+      { label: 'Odhad nákladů na opravu / přípravu', min: value(damage.repairCostEstimate, pricing.preparation_cost) },
+    ],
+    damage: [
+      ['Celkový stav', damage.overallCondition],
+      ['Karoserie / lak', value(damage.exterior, data.damage_description)],
+      ['Interiér', damage.interior],
+      ['Mechanika / technický stav', value(damage.technical, data.faults_description)],
+      ['Pneumatiky / kola', damage.tiresBrakes],
+      ['Skla / světla', damage.glassLights],
+      ['Další poškození', value(damage.otherDamage, data.accident_description)],
+      ['Poznámka ke kontrole', damage.note],
+      ['Historie poškození dle CEBIA', history.damageHistory],
+    ].map(([label, raw]) => ({ label, text: text(raw) })).filter(item => item.text),
+  };
 }
 
 export function storageRef(raw, projectUrl) {
@@ -25,7 +60,7 @@ export function storageRef(raw, projectUrl) {
   return { bucket: match[1], path };
 }
 
-export function buildShareSource({ car, request, photos = [], documents = [], attachments = [] }, projectUrl) {
+export function buildShareSource({ car, request, photos = [], documents = [], attachments = [], preferRequest = false }, projectUrl) {
   const technical = car?.technical_params || {};
   const d = request?.data || technical.onlineValuation || {};
   const assets = new Map();
@@ -69,13 +104,14 @@ export function buildShareSource({ car, request, photos = [], documents = [], at
     stkValidUntil: normalizedDate(technical.stkValidUntil), stkDeclared: yesNo(d.stk),
     vat: yesNo(technical.vatDeductible ?? d.vat),
   };
-  return { vehicle, files };
+  const pricing = request?.pricing || technical.onlineValuationPricing || {};
+  return { vehicle, files, managerValuation: buildManagerValuation(car, d, pricing, preferRequest) };
 }
 
 export function buildSharedSnapshot(source, options) {
   const selected = new Set(list(options.fileIds));
-  if (!selected.size || [...selected].some(id => !source.files.some(f => f.id === id))) throw new Error('Vyberte dostupné podklady ke sdílení.');
-  if (!['aaa', 'buyer'].includes(options.audience)) throw new Error('Vyberte účel nabídky.');
+  if (!['aaa', 'buyer', 'manager'].includes(options.audience)) throw new Error('Vyberte účel nabídky.');
+  if ((!selected.size && options.audience !== 'manager') || [...selected].some(id => !source.files.some(f => f.id === id))) throw new Error('Vyberte dostupné podklady ke sdílení.');
   if (!['yes', 'no', 'unknown'].includes(options.vat)) throw new Error('Zkontrolujte údaj o DPH.');
   const date = text(options.stkValidUntil);
   if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) throw new Error('Zkontrolujte datum platnosti STK.');
@@ -85,6 +121,7 @@ export function buildSharedSnapshot(source, options) {
     vehicle: { ...source.vehicle, stkValidUntil: date, vat: options.vat },
     files: source.files.filter(f => selected.has(f.id)),
     audience: options.audience, message,
+    ...(options.audience === 'manager' ? { managerValuation: source.managerValuation } : {}),
   };
 }
 
@@ -101,9 +138,9 @@ export async function loadShareSource(db, type, id, projectUrl) {
   let car = null, request;
   if (type === 'car') {
     car = await checked(db.from('cars').select('*').eq('id', id).single());
-    request = await checked(db.from('valuation_requests').select('id,is_test,status,data,converted_car_id').eq('converted_car_id', id).maybeSingle());
+    request = await checked(db.from('valuation_requests').select('id,is_test,status,data,pricing,converted_car_id').eq('converted_car_id', id).maybeSingle());
   } else {
-    request = await checked(db.from('valuation_requests').select('id,is_test,status,data,converted_car_id').eq('id', id).single());
+    request = await checked(db.from('valuation_requests').select('id,is_test,status,data,pricing,converted_car_id').eq('id', id).single());
     if (request.converted_car_id) car = await checked(db.from('cars').select('*').eq('id', request.converted_car_id).single());
   }
   if (request && (request.is_test || request.status === 'draft')) throw new Error('Testovací nebo neodeslanou poptávku nelze sdílet.');
@@ -113,7 +150,7 @@ export async function loadShareSource(db, type, id, projectUrl) {
     car ? checked(db.from('vehicle_share_attachments').select('*').eq('car_id', car.id).order('created_at')) : [],
     request ? checked(db.from('vehicle_share_attachments').select('*').eq('request_id', request.id).order('created_at')) : [],
   ]);
-  return buildShareSource({ car, request, photos, documents, attachments: [...carAttachments, ...requestAttachments] }, projectUrl);
+  return buildShareSource({ car, request, photos, documents, attachments: [...carAttachments, ...requestAttachments], preferRequest: type === 'request' }, projectUrl);
 }
 
 export function validateShareUpload(bytes, mime, kind) {
@@ -135,5 +172,6 @@ export async function signShareFiles(db, snapshot, expiresAt, strict = false) {
     return { id: file.id, kind: file.kind, title: file.title, mime: file.mime || '', url: error ? null : data?.signedUrl || null };
   }));
   return { vehicle: snapshot.vehicle, audience: snapshot.audience, message: snapshot.message || '', files,
+    ...(snapshot.audience === 'manager' ? { managerValuation: snapshot.managerValuation } : {}),
     missing: [...shareCompleteness(snapshot), ...files.filter(f => !f.url).map(f => `Nedostupný soubor: ${f.title}`)], expiresAt };
 }

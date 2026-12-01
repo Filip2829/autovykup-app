@@ -1,9 +1,47 @@
 import { useEffect, useState } from 'react';
 import { sharingApi } from './sharingApi.js';
+import ManagerValuationDetails from './ManagerValuationDetails.jsx';
 import { companyProfile } from '../marketing/config/companyProfile.js';
 import './sharing.css';
 
 const labels = { vin: 'VIN', spz: 'SPZ', year: 'Rok', km: 'Nájezd km', fuel: 'Palivo', engine: 'Motorizace', transmission: 'Převodovka', drive: 'Pohon', powerKw: 'Výkon kW', color: 'Barva' };
+
+function ManagerNotes({ token, initialNote }) {
+  const [note, setNote] = useState(initialNote.note);
+  const [savedNote, setSavedNote] = useState(initialNote);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setStatus('');
+    setError('');
+    try {
+      const saved = await sharingApi('save-manager-note', { token, note, revision: savedNote.revision });
+      setNote(saved.note);
+      setSavedNote(saved);
+      setStatus('Poznámka byla uložena.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section className="offerCard">
+    <h2>Poznámka manažera</h2>
+    <form className="offerNoteForm" onSubmit={save}>
+      <label htmlFor="manager-note">Poznámka k nacenění</label>
+      <textarea id="manager-note" value={note} maxLength={2000} rows={5} disabled={saving}
+        onChange={event => { setNote(event.target.value); setStatus(''); }} />
+      <button type="submit" disabled={saving || note.trim() === savedNote.note}>{saving ? 'Ukládám…' : 'Uložit poznámku'}</button>
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert" className="shareError">{error}</p>}
+    </form>
+  </section>;
+}
 
 export default function PublicVehicleOffer() {
   const [data, setData] = useState(null);
@@ -13,17 +51,23 @@ export default function PublicVehicleOffer() {
   useEffect(() => {
     let active = true;
     const token = window.location.hash.slice(1);
-    sharingApi('view', { token }).then(result => { if (active) { setData(result); setError(''); } }).catch(e => { if (active) { setError(e.message); setData(null); } }).finally(() => { if (active) setBusy(false); });
+    sharingApi('view', { token }).then(result => { if (active) { setData({ ...result, token }); setError(''); } }).catch(e => { if (active) { setError(e.message); setData(null); } }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [refresh]);
   function reload() { setBusy(true); setRefresh(n => n + 1); }
   return <main className="publicVehicleOffer">
-    <header><a href="https://www.opportunity.cz" rel="noreferrer">OPPORTUNITY</a><span>Nabídka vozidla</span></header>
+    <header><a href="https://www.opportunity.cz" rel="noreferrer">OPPORTUNITY</a><span>{data?.audience === 'manager' ? 'Nacenění vozidla' : 'Nabídka vozidla'}</span></header>
     {busy && <p role="status">Načítám nabídku…</p>}{error && <div role="alert" className="offerCard"><h1>Nabídka není dostupná</h1><p>{error}</p><p>Požádejte prodejce o nový odkaz.</p></div>}
     {data && <>
-      <section className="offerIntro"><p className="offerEyebrow">{data.audience === 'aaa' ? 'Podklady k nacenění' : 'Prohlédněte si vůz'}</p><h1>{data.vehicle.name}</h1><p>{[data.vehicle.year, data.vehicle.km && `${Number(data.vehicle.km).toLocaleString('cs-CZ')} km`, data.vehicle.fuel, data.vehicle.transmission].filter(Boolean).join(' · ')}</p></section>
+      <section className="offerIntro"><p className="offerEyebrow">{{ aaa: 'Podklady k nacenění', buyer: 'Prohlédněte si vůz', manager: 'Podklady pro manažera' }[data.audience]}</p><h1>{data.vehicle.name}</h1><p>{[data.vehicle.year, data.vehicle.km && `${Number(data.vehicle.km).toLocaleString('cs-CZ')} km`, data.vehicle.fuel, data.vehicle.transmission].filter(Boolean).join(' · ')}</p></section>
       <section className="offerCard"><h2>Informace o vozidle</h2><dl className="offerFacts">{Object.entries(labels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{data.vehicle[key] || 'Neuvedeno'}</dd></div>)}<div><dt>Platnost STK do</dt><dd>{data.vehicle.stkValidUntil ? new Date(`${data.vehicle.stkValidUntil}T12:00:00`).toLocaleDateString('cs-CZ') : data.vehicle.stkDeclared === 'yes' ? 'Platná dle zákazníka, datum neuvedeno' : data.vehicle.stkDeclared === 'no' ? 'Dle zákazníka bez platné STK' : 'Neuvedeno'}</dd></div><div><dt>Odpočet DPH</dt><dd>{{ yes: 'Ano', no: 'Ne', unknown: 'Neuvedeno / neověřeno' }[data.vehicle.vat]}</dd></div></dl></section>
-      {data.message && <section className="offerCard"><h2>Informace od prodejce</h2><p className="offerMessage">{data.message}</p></section>}
+      {data.audience === 'manager' && <ManagerValuationDetails valuation={data.managerValuation} />}
+      {data.message && <section className="offerCard"><h2>{data.audience === 'manager' ? 'Poznámky pro manažera' : 'Informace od prodejce'}</h2><p className="offerMessage">{data.message}</p></section>}
+      {data.audience === 'manager' && data.managerNote && <ManagerNotes
+        key={`${data.token}:${data.managerNote.revision}`}
+        token={data.token}
+        initialNote={data.managerNote}
+      />}
       {data.missing.length > 0 && <p className="shareWarning">Dosud nedodané podklady: {data.missing.join(', ')}.</p>}
       <section className="offerCard"><h2>Fotografie vozu ({data.files.filter(f => f.kind === 'photo').length})</h2><div className="offerPhotos">{data.files.filter(f => f.kind === 'photo' && f.url).map(f => <a href={f.url} key={f.id} target="_blank" rel="noreferrer"><img src={f.url} alt={f.title} loading="lazy" /><span>{f.title} ↗</span></a>)}</div></section>
       {['tp', 'cebia'].map(kind => <section className="offerCard" key={kind}><h2>{kind === 'tp' ? 'Technický průkaz' : 'Výpis CEBIA'} ({data.files.filter(f => f.kind === kind).length})</h2>{!data.files.some(f => f.kind === kind) && <p>Podklad není součástí této nabídky.</p>}<div className="offerDocuments">{data.files.filter(f => f.kind === kind && f.url).map(f => <a key={f.id} href={f.url} target="_blank" rel="noreferrer">{f.title} · otevřít / stáhnout ↗</a>)}</div></section>)}

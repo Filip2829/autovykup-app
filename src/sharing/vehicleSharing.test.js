@@ -10,7 +10,9 @@ const photoId = '22222222-2222-4222-8222-222222222222';
 const tpId = '33333333-3333-4333-8333-333333333333';
 const car = { id: 7, name: 'Renault Clio', vin: 'VF1FL000272669224', spz: '1A10001', year: '2020', km: 0,
   photos: [original], technical_params: { fuel: 'Benzín', stkValidUntil: '2027-10-01', onlineValuation: { vat: 'yes', full_name: 'SECRET CUSTOMER', phone: 'PRIVATE PHONE', additional: 'PRIVATE NOTE' } },
-  buy_estimate: 123456, notes: ['SECRET INTERNAL'], customer_info: { email: 'private@example.invalid' } };
+  buy_estimate: 123456, buy_estimate_max: 132000, valuation_date: '2026-11-25',
+  damage_report: { exterior: 'Škrábanec na dveřích', note: 'Zkontrolovat při prohlídce', repairCostEstimate: 4200 },
+  notes: ['SECRET INTERNAL'], customer_info: { email: 'private@example.invalid' } };
 const docs = [
   { id: 'doc-tp', car_id: 7, category: 'Technický průkaz', title: 'TP', file_path: '7/tp.jpg', mime_type: 'image/jpeg' },
   { id: 'doc-cebia', car_id: 7, category: 'CEBIA', title: 'Výpis CEBIA', file_path: '7/cebia.pdf', mime_type: 'application/pdf' },
@@ -22,7 +24,7 @@ const opts = source => ({ fileIds: source.files.map(f => f.id), audience: 'aaa',
 test('external snapshot allows only vehicle facts and selected attachments, excluding customer and internal details', () => {
   const source = fixture(), snapshot = buildSharedSnapshot(source, { ...opts(source), buy_estimate: 123456, notes: 'SECRET' });
   const json = JSON.stringify(snapshot);
-  for (const secret of ['SECRET', 'PRIVATE', 'private@example', '123456', 'INTERNAL INVOICE', 'invoice.pdf']) assert.ok(!json.includes(secret), secret);
+  for (const secret of ['SECRET', 'PRIVATE', 'private@example', '123456', 'Škrábanec', 'INTERNAL INVOICE', 'invoice.pdf']) assert.ok(!json.includes(secret), secret);
   assert.equal(snapshot.vehicle.km, '0'); assert.equal(snapshot.files.length, 3); assert.deepEqual(shareCompleteness(snapshot), []);
 });
 
@@ -91,12 +93,17 @@ function database() {
         select() { return q; }, order() { return q; }, limit() { return q; },
         eq(k,v) { filters.push(row => String(row[k]) === String(v)); return q; },
         is(k,v) { filters.push(row => row[k] === v); return q; },
+        gt(k,v) { filters.push(row => row[k] > v); return q; },
         single() { single = true; return q; }, maybeSingle() { single = true; return q; },
         insert(p) { mode = 'insert'; payload = p; return q; }, update(p) { mode = 'update'; payload = p; return q; },
         then(resolve, reject) { return Promise.resolve().then(() => {
           let rows = tables[table].filter(r => filters.every(f => f(r)));
           if (table === 'valuation_staff' && !allowed) rows = [];
-          if (mode === 'insert') { const row = { id: crypto.randomUUID(), revoked_at: null, created_at: new Date().toISOString(), ...structuredClone(payload) }; tables[table].push(row); rows = [row]; }
+          if (mode === 'insert') {
+            const defaults = table === 'vehicle_share_links' ? { manager_note: '', manager_note_revision: 0 } : {};
+            const row = { id: crypto.randomUUID(), revoked_at: null, created_at: new Date().toISOString(), ...defaults, ...structuredClone(payload) };
+            tables[table].push(row); rows = [row];
+          }
           if (mode === 'update') rows.forEach(row => Object.assign(row, structuredClone(payload)));
           return { data: structuredClone(single ? rows[0] || null : rows), error: null };
         }).then(resolve,reject); },
@@ -118,11 +125,62 @@ test('whole share flow: preview, create, anonymous view, revoke and deny further
   const row = db.tables.vehicle_share_links[0]; assert.notEqual(row.token_hash, created.data.token); assert.ok(!JSON.stringify(row).includes(created.data.token));
   const view = await call(handler, { action: 'view', token: created.data.token }, false); assert.equal(view.status, 200); assert.equal(view.data.files.length, 3);
   assert.ok(!JSON.stringify(view.data).includes('SECRET')); assert.equal(view.headers.get('cache-control'), 'no-store');
+  assert.equal(view.data.managerValuation, undefined); assert.equal(view.data.managerNote, undefined);
+  assert.equal((await call(handler, { action: 'save-manager-note', token: created.data.token, note: 'Zkusit výkup', revision: 0 }, false)).status, 409);
   assert.ok(db.signed.every(s => s.ttl <= 300));
   assert.equal((await call(handler, { action: 'revoke', linkId: created.data.id })).status, 200);
   const signedBefore = db.signed.length;
   assert.equal((await call(handler, { action: 'view', token: created.data.token }, false)).status, 404);
   assert.equal(db.signed.length, signedBefore);
+});
+
+test('manager share includes saved pricing and damage, and accepts a note only on the current active link', async () => {
+  const db = database(), handler = createSharingHandler({ db, projectUrl: project });
+  const preview = await call(handler, { action: 'preview', ...context });
+  assert.equal(preview.data.managerValuation.date, '2026-11-25');
+  const created = await call(handler, {
+    action: 'create', ...context, ...opts(fixture()), audience: 'manager', message: 'Prověřit výkup', days: 7, confirm: true,
+    managerValuation: { date: '2099-01-01' },
+  });
+  assert.equal(created.status, 200);
+  const { token, id } = created.data;
+  const view = () => call(handler, { action: 'view', token }, false);
+  const save = (revision, note) => call(handler, { action: 'save-manager-note', token, revision, note }, false);
+  const { data } = await view();
+  assert.equal(data.audience, 'manager');
+  assert.deepEqual(data.managerValuation, preview.data.managerValuation);
+  assert.deepEqual(data.managerValuation.prices[1], { label: 'Návrh výkupní ceny', min: '123456', max: '132000' });
+  assert.ok(data.managerValuation.damage.some(item => item.text === 'Zkontrolovat při prohlídce'));
+  assert.equal(data.message, 'Prověřit výkup');
+  assert.ok(!/SECRET|PRIVATE|private@example/.test(JSON.stringify(data)));
+  assert.deepEqual(data.managerNote, { note: '', revision: 0 });
+  assert.equal((await save(0, 'a'.repeat(2001))).status, 400);
+  assert.deepEqual((await save(0, '  Prověřeno\nOdhad potvrzen  ')).data, { note: 'Prověřeno\nOdhad potvrzen', revision: 1 });
+  assert.equal((await save(0, 'Přepsat novější poznámku')).status, 409);
+  assert.equal((await view()).data.managerNote.note, 'Prověřeno\nOdhad potvrzen');
+  assert.equal((await call(handler, { action: 'list', ...context })).data.links[0].manager_note, 'Prověřeno\nOdhad potvrzen');
+  const link = db.tables.vehicle_share_links[0];
+  const originalExpiry = link.expires_at;
+  link.expires_at = '2000-01-01T00:00:00.000Z';
+  assert.equal((await save(1, 'Po expiraci')).status, 409);
+  link.expires_at = originalExpiry;
+  await call(handler, { action: 'revoke', linkId: id });
+  assert.equal((await save(1, 'Po zneplatnění')).status, 409);
+});
+
+test('manager links can share saved valuation data from a request before conversion or attachment upload', () => {
+  const request = {
+    id: requestId,
+    data: { brand: 'Dacia', model: 'Logan', customer_expected_price: 150000, damage_description: 'Prasklý nárazník', phone: 'SECRET' },
+    pricing: { buy_estimate: 120000, buy_estimate_max: 135000, preparation_cost: 5000, comment: 'PRIVATE' },
+  };
+  const source = buildShareSource({ request }, project);
+  const snapshot = buildSharedSnapshot(source, { ...opts(source), audience: 'manager' });
+  assert.equal(snapshot.managerValuation.prices[0].min, '150000');
+  assert.equal(snapshot.managerValuation.prices[4].min, '5000');
+  assert.deepEqual(snapshot.managerValuation.damage, [{ label: 'Karoserie / lak', text: 'Prasklý nárazník' }]);
+  assert.ok(!/SECRET|PRIVATE/.test(JSON.stringify(snapshot)));
+  assert.throws(() => buildSharedSnapshot(source, opts(source)));
 });
 
 test('management requires a verified staff session; caller-supplied identities cannot grant access', async () => {

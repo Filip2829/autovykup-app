@@ -19,11 +19,30 @@ return async (req) => {
     while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 14500000) { await reader.cancel(); return reply({ error: 'Požadavek je příliš velký.' }, 413); } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset = 0; for (const part of chunks) { bytes.set(part, offset); offset += part.length; }
     const b = JSON.parse(new TextDecoder().decode(bytes));
-    if (b.action === 'view') {
+    if (['view', 'save-manager-note'].includes(b.action)) {
       if (!/^[a-f0-9]{64}$/.test(b.token || '')) return reply({ error: 'Odkaz není dostupný nebo jeho platnost skončila.' }, 404);
-      const link = await checked(db.from('vehicle_share_links').select('payload,expires_at,revoked_at').eq('token_hash', await hash(b.token)).maybeSingle());
+      const tokenHash = await hash(b.token);
+      if (b.action === 'save-manager-note') {
+        if (typeof b.note !== 'string' || b.note.length > 2000 || b.note.includes('\0')
+          || !Number.isInteger(b.revision) || b.revision < 0 || b.revision >= 2147483647) {
+          return reply({ error: 'Zkontrolujte poznámku a obnovte podklady.' }, 400);
+        }
+        const note = b.note.trim();
+        const revision = b.revision + 1;
+        const saved = await checked(db.from('vehicle_share_links')
+          .update({ manager_note: note, manager_note_revision: revision })
+          .eq('token_hash', tokenHash).eq('audience', 'manager').is('revoked_at', null)
+          .gt('expires_at', new Date(now()).toISOString()).eq('manager_note_revision', b.revision)
+          .select('id').maybeSingle());
+        if (!saved) return reply({ error: 'Poznámku se nepodařilo uložit. Odkaz už nemusí platit nebo poznámku mezitím někdo upravil. Obnovte podklady.' }, 409);
+        return reply({ note, revision });
+      }
+      const link = await checked(db.from('vehicle_share_links').select('payload,audience,expires_at,revoked_at,manager_note,manager_note_revision').eq('token_hash', tokenHash).maybeSingle());
       if (!link || link.revoked_at || Date.parse(link.expires_at) <= now()) return reply({ error: 'Odkaz není dostupný nebo jeho platnost skončila.' }, 404);
-      return reply(await signShareFiles(db, link.payload, link.expires_at));
+      const offer = await signShareFiles(db, { ...link.payload, audience: link.audience }, link.expires_at);
+      return reply(link.audience === 'manager'
+        ? { ...offer, managerNote: { note: link.manager_note, revision: link.manager_note_revision } }
+        : offer);
     }
     if (!['preview', 'create', 'list', 'revoke', 'upload'].includes(b.action)) return reply({ error: 'Neznámá operace.' }, 400);
     const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
@@ -54,10 +73,10 @@ return async (req) => {
     }
     if (b.action === 'preview') {
       const preview = await signShareFiles(db, { ...source, audience: 'aaa' }, new Date(now() + 300000).toISOString());
-      return reply(preview);
+      return reply({ ...preview, managerValuation: source.managerValuation });
     }
     const column = b.sourceType === 'car' ? 'car_id' : 'request_id';
-    if (b.action === 'list') return reply({ links: await checked(db.from('vehicle_share_links').select('id,audience,created_at,expires_at,revoked_at').eq(column, b.sourceId).order('created_at', { ascending: false }).limit(50)) });
+    if (b.action === 'list') return reply({ links: await checked(db.from('vehicle_share_links').select('id,audience,created_at,expires_at,revoked_at,manager_note').eq(column, b.sourceId).order('created_at', { ascending: false }).limit(50)) });
     if (b.confirm !== true) return reply({ error: 'Potvrďte sdílení vybraných podkladů.' }, 400);
     const days = Number(b.days); if (![1, 7, 14, 30].includes(days)) return reply({ error: 'Vyberte platnost odkazu.' }, 400);
     const snapshot = buildSharedSnapshot(source, b);
