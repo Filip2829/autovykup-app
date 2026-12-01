@@ -1,6 +1,7 @@
 import { formatVehicleCurrency } from "../../utils/vehicleEconomy.js";
 import { buildVehicleProfile } from "../../utils/buildVehicleProfile.js";
 import { normalizeEquipment } from "../../utils/vehicleEquipment.js";
+import { getListingFinancing } from "../../utils/vehicleListing.js";
 
 const fallbackText = "Neuvedeno";
 
@@ -255,6 +256,7 @@ export function buildMarketingVehicle(selectedCar) {
       profileTechnical?.engine
     ),
     price: expectedSalePrice,
+    financing: getListingFinancing(vehicleProfile.technical),
     heroImage: vehicleProfile.media.heroPhoto,
     vin: maskVin(vehicleProfile.identity.vin),
     specs: {

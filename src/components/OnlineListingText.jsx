@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { buildVehicleProfile } from "../utils/buildVehicleProfile.js";
 
-import { buildOnlineListingText } from "../utils/buildOnlineListingText.js";
+import { buildVehicleListingDescription } from "../utils/vehicleListing.js";
 
 async function copyTextToClipboard(text) {
   if (navigator.clipboard?.writeText) {
@@ -49,7 +49,7 @@ export default function OnlineListingText({ selectedCar, updateCar }) {
       return;
     }
 
-    updateOnlineListingText(buildOnlineListingText(selectedCar));
+    updateOnlineListingText(buildVehicleListingDescription(selectedCar));
   }
 
   async function copyText() {
@@ -68,15 +68,13 @@ export default function OnlineListingText({ selectedCar, updateCar }) {
     <div className="card decision onlineListingText">
       <h2>Text online inzerce</h2>
       <p className="customerEmailDescription">
-        Stručná hesla z dostupných údajů karty vozu: klíče či karty, sady kol,
-        servis, CEBIA, původ, záruka a podmínky prodeje. Před zveřejněním text
-        zkontrolujte a případně upravte.
+        Vytvořte popis ze souhrnu vozu a před zveřejněním ho zkontrolujte.
       </p>
 
       <textarea
         className="customerEmailTextarea"
         aria-label="Text online inzerce"
-        placeholder="Vygenerujte hesla z dostupných údajů karty vozu."
+        placeholder="Vygenerujte popis inzerátu z dostupných údajů vozu."
         value={onlineListingText}
         onChange={(event) => updateOnlineListingText(event.target.value)}
       />

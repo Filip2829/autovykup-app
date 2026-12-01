@@ -60,8 +60,7 @@ function factsFromNote(note) {
   return facts;
 }
 
-export function buildOnlineListingText(selectedCar = {}) {
-  const profile = buildVehicleProfile(selectedCar);
+export function getOnlineListingFacts(selectedCar = {}, profile = buildVehicleProfile(selectedCar)) {
   const equipmentDetails = getEquipmentDetails(selectedCar);
   const lines = [];
   const preparation = profile.advertising.preparationData;
@@ -130,7 +129,11 @@ export function buildOnlineListingText(selectedCar = {}) {
     lines.push(`Záruka: ${warranty}`);
   }
 
-  return [...new Set(lines)]
+  return [...new Set(lines)];
+}
+
+export function buildOnlineListingText(selectedCar = {}) {
+  return getOnlineListingFacts(selectedCar)
     .map((line) => `${line.replace(/\s+/gu, " ").trim().replace(/,+$/, "")},`)
     .join(" ");
 }

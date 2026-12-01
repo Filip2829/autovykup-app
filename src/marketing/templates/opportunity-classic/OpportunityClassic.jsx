@@ -113,13 +113,13 @@ function SectionTitle({ icon, children }) {
 export default function OpportunityClassic({ vehicle, cardRef }) {
   const { salesperson } = companyProfile;
   const price = getPriceParts(vehicle.price);
+  const canFinance = vehicle.financing?.status === "eligible";
   const whyBuyItems = [
     "Pravidelný servis",
     "Známé vady uvedeny transparentně",
     "CEBIA / ověřená historie",
     ...getShortItems(vehicle.guarantees, 5),
     "Autorizovaný prodej ojetých vozů",
-    "Možnost financování a pojištění",
   ].reduce(addUnique, []).slice(0, 5);
 
   const basicRows = [
@@ -203,17 +203,17 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
         </div>
       </section>
 
-      <section className="ocBenefitStrip">
+      <section className="ocBenefitStrip" data-financing={canFinance}>
         <div>
           <span>CEBIA</span>
           <strong>Prověřeno CEBIA</strong>
           <p>Garantujeme původ a historii vozu</p>
         </div>
-        <div>
+        {canFinance && <div>
           <span>%</span>
-          <strong>Výhodné financování</strong>
-          <p>Úvěr nebo leasing na míru</p>
-        </div>
+          <strong>Financování</strong>
+          <p>Sleva {vehicle.financing.discountLabel} při využití financování</p>
+        </div>}
         <div>
           <span>↔</span>
           <strong>Výkup vozů</strong>

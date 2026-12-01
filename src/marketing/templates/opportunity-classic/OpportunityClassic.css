@@ -445,8 +445,12 @@
   margin: 0 48px;
   background: var(--oc-soft-bg);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(var(--oc-benefit-columns, 3), 1fr);
   align-items: center;
+}
+
+.ocBenefitStrip[data-financing="false"] {
+  --oc-benefit-columns: 2;
 }
 
 .ocBenefitStrip > div {

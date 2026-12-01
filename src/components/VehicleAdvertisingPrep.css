@@ -1,0 +1,40 @@
+.listingFinancing,
+.listingEquipment {
+  margin-block: 18px;
+}
+
+.listingEquipment dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px 24px;
+  margin: 0;
+}
+
+.listingEquipment dt {
+  font-weight: 600;
+}
+
+.listingEquipment dd {
+  margin: 4px 0 0;
+}
+
+.listingFacts label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.listingFacts input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.listingStudio > summary {
+  padding: 14px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.listingPhotos .photoItem img {
+  width: 100%;
+}

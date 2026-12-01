@@ -72,7 +72,7 @@ function evaluateAdvertisingReadiness(
     },
     {
       key: "photos",
-      label: "Fotografie",
+      label: "Evidenční fotografie vozu",
       status: photoCount > 0 ? readinessStatus.DONE : readinessStatus.MISSING,
       detail:
         photoCount > 0
