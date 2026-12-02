@@ -11,3 +11,11 @@
 @media (max-width: 1000px) { .vehicleEquipmentGroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .vehicleEquipmentGroups, .vehicleEquipmentDetails { grid-template-columns: minmax(0, 1fr); } }
 .vehicleEquipmentForm { border: 0; padding: 0; margin: 0; min-width: 0; }
+.mobileInspection .vehicleEquipment h2 { margin: 0 0 14px; font-size: 21px; }
+.mobileInspection .vehicleEquipmentGroups fieldset { border-color: var(--mi-line); }
+.mobileInspection .vehicleEquipmentGroups legend { color: var(--mi-green); }
+.mobileInspection .vehicleEquipmentGroups .checkItem { color: inherit; }
+.mobileInspection .vehicleEquipmentDetails input,
+.mobileInspection .vehicleEquipmentDetails select,
+.mobileInspection .vehicleEquipmentSearch input { color-scheme: light; }
+.mobileInspection .vehicleEquipmentNote textarea { min-height: 72px; }

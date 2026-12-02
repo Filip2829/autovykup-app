@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFormPatch, buildMarketPayload, buildNewInspection, changedFormFields, readInspectionForm, validateInspectionForm } from './inspectionModel.js';
+import { buildFormPatch, buildMarketPayload, buildNewInspection, changedEquipmentFields, changedFormFields, readInspectionForm, validateInspectionForm } from './inspectionModel.js';
+import { buildEquipmentDetailsUpdate } from '../utils/vehicleEquipment.js';
 import { createInspectionService, DuplicateInspectionError } from './inspectionService.js';
 import { readInspectionDraft, reconcileSavedForm, writeInspectionDraft } from './inspectionDraft.js';
 
@@ -73,6 +74,25 @@ test('conflicting colleague edits fail instead of being overwritten; identical r
   const baseline = readInspectionForm(car); car.km = 70000;
   assert.throws(() => buildFormPatch(car, { km: '60000' }, baseline), /kolega/);
   assert.equal(buildFormPatch(car, { km: '70000' }, baseline).km, 70000);
+});
+
+test('equipment from the stock form saves on the same card alongside technical changes', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const created = await service.create(fixture(), uuid);
+  const stored = client.tables.cars[0];
+  stored.equipment = { ABS: true, 'Starší položka': true };
+  stored.technical_params.equipmentDetails = { secondWheelSet: 'yes' };
+  const car = await service.get(created.id);
+  const edited = buildEquipmentDetailsUpdate({ ...car, equipment: { ...car.equipment, ABS: false } }, 'twoKeys', 'yes');
+  const changes = changedEquipmentFields(car, edited);
+  stored.checklist['Jiná položka'] = true;
+  stored.technical_params.equipmentDetails.notes = 'Doplnil kolega';
+  const baseline = readInspectionForm(car);
+  const saved = await service.saveForm(car.id, { ...baseline, powerKw: '66' }, baseline, changes);
+  assert.deepEqual(saved.equipment, { ABS: false, 'Starší položka': true });
+  assert.deepEqual(saved.technical_params.equipmentDetails, { secondWheelSet: 'yes', twoKeys: 'yes', notes: 'Doplnil kolega' });
+  assert.equal(saved.technical_params.powerKw, '66');
+  assert.deepEqual(saved.checklist, { 'Počet klíčů 2x': true, 'Jiná položka': true });
 });
 
 test('a lost creation response can be retried with the same key without a duplicate car', async () => {

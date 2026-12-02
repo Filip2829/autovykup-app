@@ -4,7 +4,10 @@ import { readCebiaEquipment } from "../services/cebiaEquipment.js";
 import { buildEquipmentDetailsUpdate, equipmentGroups, equipmentLabels, getEquipmentDetails, normalizeEquipment } from "../utils/vehicleEquipment.js";
 import "./VehicleEquipment.css";
 
-export default function VehicleEquipment({ selectedCar, updateCar, moduleContentRef, vehicleDocuments = [], vehicleDocumentsLoading = false }) {
+export default function VehicleEquipment({
+  selectedCar, updateCar, moduleContentRef, vehicleDocuments = [], vehicleDocumentsLoading = false,
+  loadEquipmentDocuments, client = supabase, embedded = false, disabled = false,
+}) {
   const [query, setQuery] = useState("");
   const [filling, setFilling] = useState(false);
   const [fillStatus, setFillStatus] = useState("");
@@ -25,17 +28,19 @@ export default function VehicleEquipment({ selectedCar, updateCar, moduleContent
   }
 
   async function fillEquipment() {
-    if (busyRef.current || vehicleDocumentsLoading) return;
+    if (busyRef.current || vehicleDocumentsLoading || disabled) return;
     busyRef.current = true;
     const task = ++taskRef.current;
     setFilling(true);
     setFillStatus("");
     try {
+      const documents = loadEquipmentDocuments ? await loadEquipmentDocuments() : vehicleDocuments;
+      if (task !== taskRef.current) return;
       const result = await readCebiaEquipment({
-        car: selectedCar, documents: vehicleDocuments,
-        invoke: (name, options) => supabase.functions.invoke(name, options),
+        car: selectedCar, documents,
+        invoke: (name, options) => client.functions.invoke(name, options),
         createSignedUrl: async (filePath) => {
-          const { data, error } = await supabase.storage.from("vehicle-documents").createSignedUrl(filePath, 600);
+          const { data, error } = await client.storage.from("vehicle-documents").createSignedUrl(filePath, 600);
           if (error) throw new Error("Dokument CEBIA se nepodařilo načíst. Zkuste to znovu.");
           return data?.signedUrl || "";
         },
@@ -58,15 +63,15 @@ export default function VehicleEquipment({ selectedCar, updateCar, moduleContent
   }
 
   return (
-    <div className="card decision vehicleEquipment" ref={moduleContentRef}>
+    <div className={embedded ? "vehicleEquipment" : "card decision vehicleEquipment"} ref={moduleContentRef}>
       <h2>Výbava vozu</h2>
-      <button type="button" className="primary" onClick={fillEquipment} disabled={filling || vehicleDocumentsLoading}>
+      <button type="button" className={embedded ? "miPrimary" : "primary"} onClick={fillEquipment} disabled={disabled || filling || vehicleDocumentsLoading}>
         {filling ? "Načítám výbavu z CEBIA a fotografií…" : "Doplnit výbavu z CEBIA a fotografií"}
       </button>
       <p>Spustí se až po kliknutí. Přečte i anglické specifikace v Informacích o vozidle z CEBIA a jasně viditelnou výbavu na fotografiích.</p>
       <p>Pokud nahraný protokol neobsahuje sekci Informace o vozidle, přiložte i její snímek jako dokument CEBIA.</p>
       <p role="status" aria-live="polite">{fillStatus}</p>
-      <fieldset disabled={filling} className="vehicleEquipmentForm">
+      <fieldset disabled={disabled || filling} className="vehicleEquipmentForm">
       <section aria-labelledby="equipmentDetailsTitle">
         <h3 id="equipmentDetailsTitle">Klíče, kola a záruka</h3>
         <div className="vehicleEquipmentDetails">

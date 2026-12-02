@@ -1,7 +1,7 @@
 import { validatePriceRecommendationOutput } from "../services/priceRecommendationCore.js";
 import { createPriceRecommendationSnapshotStore } from "../services/priceRecommendationSnapshots.js";
 import {
-  buildFormPatch, buildMarketPayload, buildNewInspection, canonicalIdentity,
+  buildEquipmentPatch, buildFormPatch, buildMarketPayload, buildNewInspection, canonicalIdentity,
   changedFormFields, damageAreas, priceFields, text,
 } from "./inspectionModel.js";
 
@@ -64,13 +64,13 @@ export function createInspectionService({ client, username, now = () => new Date
     if (!data) throw new Error("Kartu mezitím změnil kolega. Načti aktuální údaje a zkus to znovu. Rozepsané změny zůstaly zachované.");
     return data;
   }
-  async function saveForm(id, form, baseline) {
+  async function saveForm(id, form, baseline, equipmentChanges = {}) {
     const changes = changedFormFields(form, baseline);
-    if (!Object.keys(changes).length) return get(id);
+    if (!Object.keys(changes).length && !Object.keys(equipmentChanges).length) return get(id);
     return patch(id, latest => {
       const update = buildFormPatch(latest, changes, baseline);
       if (!latest.valuation_date && text(form.valuationDate) && priceFields.some(([key]) => key in changes)) update.valuation_date = form.valuationDate;
-      return update;
+      return { ...update, ...buildEquipmentPatch({ ...latest, ...update }, equipmentChanges) };
     });
   }
   async function addNote(id, body, noteKey = uuid()) {
@@ -149,10 +149,13 @@ export function createInspectionService({ client, username, now = () => new Date
       throw error;
     }
   }
-  async function documents(id, { includePdf = false } = {}) {
+  async function listDocuments(id) {
     const { data, error } = await client.from("vehicle_documents").select("*").eq("car_id", id).order("created_at");
     if (error) throw error;
-    const technicalCards = (data || []).filter(doc =>
+    return data || [];
+  }
+  async function documents(id, { includePdf = false } = {}) {
+    const technicalCards = (await listDocuments(id)).filter(doc =>
       (doc.category === "Technický průkaz" || doc.title?.startsWith("Technický průkaz")) &&
       (doc.mime_type?.startsWith("image/") || (includePdf && /\.pdf$/i.test(doc.file_path)))
     );
@@ -245,5 +248,5 @@ export function createInspectionService({ client, username, now = () => new Date
   async function complete(id) {
     return patch(id, latest => ({ technical_params: { ...latest.technical_params, mobileInspection: { ...latest.technical_params?.mobileInspection, version: 1, completedAt: now() } } }));
   }
-  return { get, list, create, saveForm, addNote, upload, documents, extract, applyExtraction, estimate, complete };
+  return { get, list, create, saveForm, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete };
 }

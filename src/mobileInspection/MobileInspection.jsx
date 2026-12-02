@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Check, ChevronLeft, ImagePlus, Save, Smartphone } from 'lucide-react';
 import { supabase } from '../supabase.js';
+import VehicleEquipment from '../components/VehicleEquipment.jsx';
 import { createInspectionService, DuplicateInspectionError } from './inspectionService.js';
-import { changedFormFields, priceFields, readInspectionForm, technicalFields, text, validateInspectionForm } from './inspectionModel.js';
+import { buildEquipmentPatch, changedEquipmentFields, changedFormFields, priceFields, readInspectionForm, technicalFields, text, validateInspectionForm } from './inspectionModel.js';
 import { inspectionDraftKey, readInspectionDraft, reconcileSavedForm, writeInspectionDraft } from './inspectionDraft.js';
 import { prepareInspectionPhoto } from './preparePhoto.js';
 import './mobileInspection.css';
@@ -20,6 +21,7 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const [car, setCar] = useState(() => initial?.carId ? { id: initial.carId } : null);
   const [form, setForm] = useState(() => initial?.form || readInspectionForm());
   const [baseline, setBaseline] = useState(() => initial?.baseline || readInspectionForm());
+  const [equipmentChanges, setEquipmentChanges] = useState(() => initial?.carId ? initial.equipmentChanges || {} : {});
   const [note, setNote] = useState(() => initial?.note || '');
   const [noteKey, setNoteKey] = useState(() => initial?.noteKey || crypto.randomUUID());
   const [damageDescription, setDamageDescription] = useState(() => initial?.damageDescription || '');
@@ -37,7 +39,8 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const running = useRef(false);
   const savedCallback = useRef(onSaved);
   const service = useMemo(() => providedService || createInspectionService({ client, username }), [providedService, client, username]);
-  const dirty = Object.keys(changedFormFields(form, baseline)).length > 0;
+  const formDirty = Object.keys(changedFormFields(form, baseline)).length > 0;
+  const dirty = formDirty || Object.keys(equipmentChanges).length > 0;
   const pendingFiles = uploads.some(item => item.state !== 'done');
 
   useEffect(() => { savedCallback.current = onSaved; }, [onSaved]);
@@ -61,11 +64,11 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     if (loading) return;
     const timer = setTimeout(() => {
       let ok = false;
-      try { ok = writeInspectionDraft(window.localStorage, draftKey, { creationKey, carId: car?.id || null, form, baseline, note, noteKey, damageDescription }); } catch { /* Storage may be blocked by the browser. */ }
+      try { ok = writeInspectionDraft(window.localStorage, draftKey, { creationKey, carId: car?.id || null, form, baseline, equipmentChanges, note, noteKey, damageDescription }); } catch { /* Storage may be blocked by the browser. */ }
       setDraftWarning(!ok);
     }, 150);
     return () => clearTimeout(timer);
-  }, [draftKey, creationKey, car?.id, form, baseline, note, noteKey, damageDescription, loading]);
+  }, [draftKey, creationKey, car?.id, form, baseline, equipmentChanges, note, noteKey, damageDescription, loading]);
   useEffect(() => {
     if (!car?.id) return;
     let active = true;
@@ -90,9 +93,10 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     const submitted = { ...form };
     const validation = validateInspectionForm(submitted, { creating: !car?.id });
     if (validation) throw new Error(validation);
-    const saved = car?.id ? await service.saveForm(car.id, submitted, baseline) : await service.create(submitted, creationKey);
+    const saved = car?.id ? await service.saveForm(car.id, submitted, baseline, equipmentChanges) : await service.create(submitted, creationKey);
+    setEquipmentChanges(current => current === equipmentChanges ? {} : current);
     return acceptSaved(saved, submitted);
-  }, [form, baseline, car?.id, creationKey, service, acceptSaved]);
+  }, [form, baseline, equipmentChanges, car?.id, creationKey, service, acceptSaved]);
 
   const run = useCallback(async (label, task) => {
     if (running.current) return false;
@@ -103,12 +107,17 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   }, []);
 
   useEffect(() => {
-    if (!car?.id || !dirty || loading || busy || error || validateInspectionForm(form)) return;
+    if (!car?.id || !formDirty || loading || busy || error || validateInspectionForm(form)) return;
     const timer = setTimeout(() => { run('Ukládám změny…', async () => { await saveForm(); setNotice('Změny uloženy do karty.'); }); }, 1200);
     return () => clearTimeout(timer);
-  }, [car?.id, dirty, loading, busy, error, form, run, saveForm]);
+  }, [car?.id, formDirty, loading, busy, error, form, run, saveForm]);
 
   function edit(key, value) { setForm(current => ({ ...current, [key]: value })); setError(''); setNotice('Rozepsané změny'); }
+  function editEquipment(updated) {
+    setEquipmentChanges(changedEquipmentFields(car, updated));
+    setError('');
+    setNotice('Rozepsané změny');
+  }
   function field(key, { type = 'text', placeholder = '', required = false } = {}) {
     return <label key={key}>{fieldLabels[key]}{required && ' *'}<input type={type} value={form[key] || ''} placeholder={placeholder} required={required} disabled={loading || (busy && !car?.id)} autoComplete={key === 'customerPhone' ? 'tel' : key === 'customerEmail' ? 'email' : 'off'} inputMode={type === 'number' ? 'decimal' : undefined} min={type === 'number' ? '0' : undefined} onChange={e => edit(key, e.target.value)} /></label>;
   }
@@ -201,10 +210,22 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>3</b><div><h2>Technický průkaz</h2><p>TP se uloží mezi soukromé dokumenty vozu.</p></div></div>{!car?.id && <p>Nejdřív založ vůz v prvním kroku.</p>}<PhotoInput title="TP" kind="tp" disabled={busy || !car?.id} onFiles={queueFiles} /><div className="miThumbs">{documents.map(doc => <a key={doc.id} href={doc.url} target="_blank" rel="noreferrer"><img src={doc.url} alt={doc.title} loading="lazy" /><span>Otevřít TP ↗</span></a>)}</div></fieldset>
     <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>4</b><div><h2>Fotografie vozu</h2><p>Exteriér, interiér, tachometr a další podklady.</p></div></div><PhotoInput title="vůz" kind="vehicle" disabled={busy || !car?.id} onFiles={queueFiles} /><div className="miThumbs">{(car?.photos || []).map((url,i) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Fotografie vozu ${i+1}`} loading="lazy" /></a>)}</div></fieldset>
     <section className="miCard"><div className="miSectionTitle"><b>5</b><div><h2>Technické parametry</h2><p>Načtené údaje před převzetím zkontroluj.</p></div></div><button type="button" disabled={busy || loading || !car?.id} onClick={extract}>Načíst</button><div className="miFields">{technicalFields.map(([key,,placeholder]) => field(key,{placeholder}))}</div>{extraction && <div className="miSuggestion"><h3>Načtené údaje</h3>{extraction.warnings.map(warning => <p role="status" key={warning}>{warning}</p>)}{!extraction.candidates.length && <p>Mezi načtenými údaji není co doplnit.</p>}{extraction.candidates.map(([key,value]) => <label className="miCheck" key={key}><input type="checkbox" checked={selectedSuggestions.includes(key)} onChange={e => setSelectedSuggestions(current => e.target.checked ? [...current,key] : current.filter(k => k !== key))} /><span>{fieldLabels[key]}<strong>{text(value)}</strong><small>Aktuálně: {form[key] || 'nevyplněno'}</small></span></label>)}{extraction.report && <details><summary>Zobrazit zprávu</summary><p className="miPrewrap">{extraction.report}</p></details>}<div className="miActions"><button className="miPrimary" type="button" onClick={applySuggestions} disabled={busy || !selectedSuggestions.length}>Převzít vybrané údaje</button><button type="button" onClick={() => setExtraction(null)}>Zavřít návrh</button></div></div>}</section>
+    <section className="miCard">
+      {!car?.id && <p>Výbavu můžeš doplnit po založení vozu.</p>}
+      <VehicleEquipment
+        key={car?.id || 'new'}
+        selectedCar={{ ...car, ...buildEquipmentPatch(car || {}, equipmentChanges) }}
+        updateCar={editEquipment}
+        loadEquipmentDocuments={() => service.listDocuments(car.id)}
+        client={client}
+        embedded
+        disabled={busy || loading || !car?.id}
+      />
+    </section>
     <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>6</b><div><h2>Poškození</h2></div></div><label>Popis k fotografii (volitelné)<textarea value={damageDescription} onChange={e => setDamageDescription(e.target.value)} placeholder="Např. škrábanec na levých zadních dveřích" /></label><PhotoInput title="poškození" kind="damage" disabled={busy || !car?.id} onFiles={queueFiles} /></fieldset>
     {uploads.length > 0 && <section className="miCard"><h2>Přenos fotografií</h2>{uploads.map(item => <div className="miUploadRow" key={item.id}><span>{item.name}<small>{item.state === 'done' ? 'Uloženo' : item.state === 'uploading' ? 'Nahrávám…' : item.state === 'failed' ? item.error : 'Čeká na nahrání'}</small></span>{item.state === 'done' ? <Check size={20} /> : <div className="miActions"><button type="button" disabled={busy} onClick={() => uploadFiles([item])}>Zkusit znovu</button><button type="button" disabled={busy} onClick={() => setUploads(current => current.filter(file => file.id !== item.id))}>Odebrat nenahraný soubor</button></div>}</div>)}</section>}
     <section className="miCard"><div className="miSectionTitle"><b>7</b><div><h2>Nacenění</h2></div></div>{field('preparationCosts',{type:'number'})}<div className="miFields">{['customerExpectedPrice', 'customerExpectedPriceMax'].map(key => field(key,{type:'number'}))}{field('valuationDate',{type:'date'})}</div><button type="button" disabled={busy || !car?.id} onClick={finish}><Check size={18} />Dokončit prohlídku</button>{car?.id && <button type="button" disabled={busy || dirty || pendingFiles || Boolean(note.trim())} onClick={() => onOpenVehicle?.(car.id)}>Otevřít běžnou kartu vozu →</button>}</section>
-    {dirty && <button type="button" disabled={busy} onClick={() => { setForm({ ...baseline }); setError(''); setNotice('Neuložené úpravy formuláře byly vráceny.'); }}>Vrátit neuložené úpravy formuláře</button>}
+    {dirty && <button type="button" disabled={busy} onClick={() => { setForm({ ...baseline }); setEquipmentChanges({}); setError(''); setNotice('Neuložené úpravy formuláře byly vráceny.'); }}>Vrátit neuložené úpravy formuláře</button>}
     <footer className="miSaveBar"><span>{busy ? notice : dirty ? 'Změny čekají na uložení' : car?.id ? 'Uloženo v AutoVýkupu' : 'Vůz zatím není založený'}</span><button type="button" className="miPrimary" disabled={busy || loading} onClick={() => run('Ukládám…', async () => { await saveForm(); setNotice('Údaje uloženy.'); })}><Save size={19} />{busy ? 'Pracuji…' : car?.id ? 'Uložit' : 'Založit vůz'}</button></footer>
   </main>;
 }

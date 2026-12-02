@@ -1,3 +1,5 @@
+import { canonicalEquipmentLabel, getEquipmentDetails, normalizeEquipment } from "../utils/vehicleEquipment.js";
+
 export const INSPECTION_VERSION = 1;
 export const technicalFields = [
   ["fuel", "Palivo", "Např. benzín"], ["engine", "Motorizace", "Např. 1.5 TSI"],
@@ -58,6 +60,43 @@ export function validateInspectionForm(form, { creating = false } = {}) {
 }
 export function changedFormFields(form, baseline) {
   return Object.fromEntries(Object.keys(readInspectionForm()).filter(key => text(form[key]) !== text(baseline[key])).map(key => [key, text(form[key])]));
+}
+export function changedEquipmentFields(current, updated) {
+  const equipment = normalizeEquipment(current.equipment);
+  const details = getEquipmentDetails(current);
+  const previousEvidence = current.technical_params?.equipmentEvidence || [];
+  const updatedEvidence = (updated.technicalParams || updated.technical_params)?.equipmentEvidence || [];
+  const changes = {};
+  for (const [key, value] of Object.entries(normalizeEquipment(updated.equipment))) {
+    if (equipment[key] !== value) (changes.equipment ||= {})[key] = value;
+  }
+  for (const [key, value] of Object.entries(getEquipmentDetails(updated))) {
+    if (details[key] !== value) (changes.details ||= {})[key] = value;
+  }
+  const evidence = updatedEvidence.filter(item => !previousEvidence.includes(item));
+  if (evidence.length) changes.evidence = evidence;
+  return changes;
+}
+
+export function buildEquipmentPatch(car, changes) {
+  const patch = {};
+  if (changes.equipment) {
+    const unknown = Object.fromEntries(Object.entries(car.equipment || {}).filter(([key]) => !canonicalEquipmentLabel(key)));
+    patch.equipment = { ...unknown, ...normalizeEquipment(car.equipment), ...changes.equipment };
+  }
+  if (changes.details || changes.evidence) {
+    patch.technical_params = { ...car.technical_params };
+    if (changes.details) patch.technical_params.equipmentDetails = { ...getEquipmentDetails(car), ...changes.details };
+    if (changes.evidence) {
+      const replaced = new Set(changes.evidence.map(item => canonicalEquipmentLabel(item.name)));
+      const previous = car.technical_params?.equipmentEvidence || [];
+      patch.technical_params.equipmentEvidence = [...previous.filter(item => !replaced.has(canonicalEquipmentLabel(item.name))), ...changes.evidence];
+    }
+  }
+  if (changes.details && "twoKeys" in changes.details) {
+    patch.checklist = { ...car.checklist, "Počet klíčů 2x": changes.details.twoKeys === "yes" };
+  }
+  return patch;
 }
 const nullableNumber = value => text(value) === "" ? null : Number(value);
 export function buildFormPatch(car, changes, baseline) {
