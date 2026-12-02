@@ -95,6 +95,22 @@ test('equipment from the stock form saves on the same card alongside technical c
   assert.deepEqual(saved.checklist, { 'Počet klíčů 2x': true, 'Jiná položka': true });
 });
 
+test('technical problem analysis is saved to the vehicle and cleared when symptoms change', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const analysis = { summary: 'Prověřit ventil EGR.', cost: { min: null, max: null }, checks: [], sources: [] };
+  client.state.functionResults = { 'analyze-mobile-technical-problem': { data: analysis } };
+  const car = await service.create({ ...fixture(), technicalProblem: 'P0401 při zahřátém motoru' }, uuid);
+  const saved = await service.analyzeTechnicalProblem(car);
+  assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem, { note: 'P0401 při zahřátém motoru', analysis });
+  assert.deepEqual(client.calls[0].body, {
+    problem: 'P0401 při zahřátém motoru',
+    vehicle: { brand: 'Renault', model: 'Clio', year: '2020', km: '50000', fuel: 'Benzín' },
+  });
+  const baseline = readInspectionForm(saved);
+  const updated = await service.saveForm(saved.id, { ...baseline, technicalProblem: 'Ztráta výkonu za studena' }, baseline);
+  assert.deepEqual(updated.technical_params.mobileInspection.technicalProblem, { note: 'Ztráta výkonu za studena' });
+});
+
 test('a lost creation response can be retried with the same key without a duplicate car', async () => {
   const client = fakeClient(), service = makeService(client); client.state.loseInsertResponse = true;
   await assert.rejects(service.create(fixture(), uuid), /response lost/);

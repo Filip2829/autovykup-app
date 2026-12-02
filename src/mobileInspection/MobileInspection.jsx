@@ -3,12 +3,32 @@ import { Camera, Check, ChevronLeft, ImagePlus, Save, Smartphone } from 'lucide-
 import { supabase } from '../supabase.js';
 import VehicleEquipment from '../components/VehicleEquipment.jsx';
 import { createInspectionService, DuplicateInspectionError } from './inspectionService.js';
-import { buildEquipmentPatch, changedEquipmentFields, changedFormFields, priceFields, readInspectionForm, technicalFields, text, validateInspectionForm } from './inspectionModel.js';
+import { buildEquipmentPatch, changedEquipmentFields, changedFormFields, priceFields, readInspectionForm, technicalFields, TECHNICAL_PROBLEM_LIMIT, text, validateInspectionForm } from './inspectionModel.js';
 import { inspectionDraftKey, readInspectionDraft, reconcileSavedForm, writeInspectionDraft } from './inspectionDraft.js';
 import { prepareInspectionPhoto } from './preparePhoto.js';
 import './mobileInspection.css';
 
 const fieldLabels = { brand: 'Značka', model: 'Model', vin: 'VIN', spz: 'SPZ', year: 'Rok', km: 'Nájezd (km)', customerName: 'Jméno zákazníka', customerPhone: 'Telefon', customerEmail: 'E-mail', valuationDate: 'Datum nacenění', preparationCosts: 'Náklady na přípravu', ...Object.fromEntries(technicalFields.map(([key,label]) => [key,label])), ...Object.fromEntries(priceFields.map(([key,label]) => [key,label])) };
+const wholeKoruna = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 });
+const technicalProblemProgress = 'Vyhledávám příčiny závady a ceny oprav…';
+
+function TechnicalProblemAnalysis({ analysis }) {
+  const { summary, checks, cost, sources } = analysis;
+  const amount = cost.min == null ? 'Cenu zatím nelze odhadnout' : `${wholeKoruna.format(cost.min)} až ${wholeKoruna.format(cost.max)}`;
+  return <div className="miSuggestion" aria-live="polite">
+    <h3>Pravděpodobná příčina</h3>
+    <p>{summary}</p>
+    {checks.length > 0 && <><h4>Co ověřit v servisu</h4><ul>{checks.map((check, index) => <li key={index}>{check}</li>)}</ul></>}
+    <h4>Orientační cena opravy</h4>
+    <p><strong>{amount}</strong>{cost.reason && <><br />{cost.reason}</>}</p>
+    {sources.length > 0 && <details>
+      <summary>Zdroje analýzy</summary>
+      <ul>{sources.map(({ url, title, purpose }) => <li key={`${purpose}:${url}`}>
+        <a href={url} target="_blank" rel="noreferrer">{title || new URL(url).hostname}</a> ({purpose === 'price' ? 'cena' : 'diagnostika'})
+      </li>)}</ul>
+    </details>}
+  </div>;
+}
 
 function PhotoInput({ title, kind, disabled, onFiles }) {
   return <div className="miPhotoInputs"><label><Camera size={20} />Vyfotit {title}<input type="file" accept="image/*" capture="environment" disabled={disabled} onChange={e => { onFiles([...e.target.files], kind); e.target.value = ''; }} /></label><label><ImagePlus size={20} />Vybrat z galerie<input type="file" accept="image/*" multiple disabled={disabled} onChange={e => { onFiles([...e.target.files], kind); e.target.value = ''; }} /></label></div>;
@@ -42,6 +62,8 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const formDirty = Object.keys(changedFormFields(form, baseline)).length > 0;
   const dirty = formDirty || Object.keys(equipmentChanges).length > 0;
   const pendingFiles = uploads.some(item => item.state !== 'done');
+  const savedTechnicalProblem = car?.technical_params?.mobileInspection?.technicalProblem;
+  const analysis = savedTechnicalProblem?.note === text(form.technicalProblem) ? savedTechnicalProblem?.analysis : null;
 
   useEffect(() => { savedCallback.current = onSaved; }, [onSaved]);
   useEffect(() => {
@@ -192,6 +214,14 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     if (pendingFiles || note.trim()) { setError('Před dokončením ulož poznámku a vyřeš nenahrané fotografie.'); return; }
     await run('Dokončuji prohlídku…', async () => { const active = await saveForm(); const saved = await service.complete(active.id); await acceptSaved(saved, form); setNotice('Prohlídka dokončena. Vůz je v evidenci a můžeš ho dál upravovat.'); });
   }
+  async function analyzeTechnicalProblem() {
+    await run(technicalProblemProgress, async () => {
+      const active = await saveForm();
+      const saved = await service.analyzeTechnicalProblem(active);
+      await acceptSaved(saved, form);
+      setNotice('Analýza závady je uložená v kartě.');
+    });
+  }
   function back() {
     if (pendingFiles) { setError('Před odchodem dokonči nebo odeber nenahrané fotografie.'); return; }
     if (dirty || note.trim()) { setError('Před odchodem ulož změny a poznámku. Rozepsaný formulář je zachovaný.'); return; }
@@ -223,8 +253,19 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
       />
     </section>
     <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>6</b><div><h2>Poškození</h2></div></div><label>Popis k fotografii (volitelné)<textarea value={damageDescription} onChange={e => setDamageDescription(e.target.value)} placeholder="Např. škrábanec na levých zadních dveřích" /></label><PhotoInput title="poškození" kind="damage" disabled={busy || !car?.id} onFiles={queueFiles} /></fieldset>
+    <section className="miCard">
+      <div className="miSectionTitle"><b>7</b><div><h2>Technické nedostatky</h2></div></div>
+      <label>Poznámka k závadě
+        <textarea value={form.technicalProblem} maxLength={TECHNICAL_PROBLEM_LIMIT} disabled={loading || busy}
+          placeholder="Popiš projevy, kdy se objevují, a případný kód z diagnostiky."
+          onChange={event => edit('technicalProblem', event.target.value)} />
+      </label>
+      <button type="button" className="miPrimary" disabled={busy || loading || !car?.id || text(form.technicalProblem).length < 3}
+        onClick={analyzeTechnicalProblem}>{busy && notice === technicalProblemProgress ? 'Analyzuji závadu…' : 'Analyzovat závadu AI'}</button>
+      {analysis && <TechnicalProblemAnalysis analysis={analysis} />}
+    </section>
     {uploads.length > 0 && <section className="miCard"><h2>Přenos fotografií</h2>{uploads.map(item => <div className="miUploadRow" key={item.id}><span>{item.name}<small>{item.state === 'done' ? 'Uloženo' : item.state === 'uploading' ? 'Nahrávám…' : item.state === 'failed' ? item.error : 'Čeká na nahrání'}</small></span>{item.state === 'done' ? <Check size={20} /> : <div className="miActions"><button type="button" disabled={busy} onClick={() => uploadFiles([item])}>Zkusit znovu</button><button type="button" disabled={busy} onClick={() => setUploads(current => current.filter(file => file.id !== item.id))}>Odebrat nenahraný soubor</button></div>}</div>)}</section>}
-    <section className="miCard"><div className="miSectionTitle"><b>7</b><div><h2>Nacenění</h2></div></div>{field('preparationCosts',{type:'number'})}<div className="miFields">{['customerExpectedPrice', 'customerExpectedPriceMax'].map(key => field(key,{type:'number'}))}{field('valuationDate',{type:'date'})}</div><button type="button" disabled={busy || !car?.id} onClick={finish}><Check size={18} />Dokončit prohlídku</button>{car?.id && <button type="button" disabled={busy || dirty || pendingFiles || Boolean(note.trim())} onClick={() => onOpenVehicle?.(car.id)}>Otevřít běžnou kartu vozu →</button>}</section>
+    <section className="miCard"><div className="miSectionTitle"><b>8</b><div><h2>Nacenění</h2></div></div>{field('preparationCosts',{type:'number'})}<div className="miFields">{['customerExpectedPrice', 'customerExpectedPriceMax'].map(key => field(key,{type:'number'}))}{field('valuationDate',{type:'date'})}</div><button type="button" disabled={busy || !car?.id} onClick={finish}><Check size={18} />Dokončit prohlídku</button>{car?.id && <button type="button" disabled={busy || dirty || pendingFiles || Boolean(note.trim())} onClick={() => onOpenVehicle?.(car.id)}>Otevřít běžnou kartu vozu →</button>}</section>
     {dirty && <button type="button" disabled={busy} onClick={() => { setForm({ ...baseline }); setEquipmentChanges({}); setError(''); setNotice('Neuložené úpravy formuláře byly vráceny.'); }}>Vrátit neuložené úpravy formuláře</button>}
     <footer className="miSaveBar"><span>{busy ? notice : dirty ? 'Změny čekají na uložení' : car?.id ? 'Uloženo v AutoVýkupu' : 'Vůz zatím není založený'}</span><button type="button" className="miPrimary" disabled={busy || loading} onClick={() => run('Ukládám…', async () => { await saveForm(); setNotice('Údaje uloženy.'); })}><Save size={19} />{busy ? 'Pracuji…' : car?.id ? 'Uložit' : 'Založit vůz'}</button></footer>
   </main>;

@@ -1,6 +1,7 @@
 import { canonicalEquipmentLabel, getEquipmentDetails, normalizeEquipment } from "../utils/vehicleEquipment.js";
 
 export const INSPECTION_VERSION = 1;
+export const TECHNICAL_PROBLEM_LIMIT = 2000;
 export const technicalFields = [
   ["fuel", "Palivo", "Např. benzín"], ["engine", "Motorizace", "Např. 1.5 TSI"],
   ["powerKw", "Výkon (kW)", "110"], ["transmission", "Převodovka", "Manuální / automatická"],
@@ -39,6 +40,7 @@ export function readInspectionForm(car = {}) {
     customerPhone: text(contact.phone), customerEmail: text(contact.email),
     ...Object.fromEntries(priceFields.map(([key, , dbKey]) => [key, text(car[dbKey])])),
     preparationCosts: text(car.damage_report?.repairCostEstimate),
+    technicalProblem: text(technical.mobileInspection?.technicalProblem?.note),
     valuationDate: text(car.valuation_date) || pragueDate(),
   };
 }
@@ -56,6 +58,7 @@ export function validateInspectionForm(form, { creating = false } = {}) {
   }
   if (['saleEstimate','saleEstimateMax'].some(key => text(form[key]) && !Number.isInteger(Number(form[key])))) return 'Prodejní cenu zadej v celých Kč.';
   if (text(form.customerEmail) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(form.customerEmail))) return "Zkontroluj e-mail zákazníka.";
+  if (text(form.technicalProblem).length > TECHNICAL_PROBLEM_LIMIT) return "Zkrať popis technické závady.";
   return "";
 }
 export function changedFormFields(form, baseline) {
@@ -116,6 +119,15 @@ export function buildFormPatch(car, changes, baseline) {
     else if (key === "year") patch.year = text(value) || null;
     else if (key === "km") patch.km = nullableNumber(value);
     else if (key === "valuationDate") patch.valuation_date = value || null;
+    else if (key === "technicalProblem") {
+      if (value !== current.technicalProblem) {
+        patch.technical_params ||= { ...car.technical_params };
+        patch.technical_params.mobileInspection = {
+          ...car.technical_params?.mobileInspection,
+          technicalProblem: { note: value },
+        };
+      }
+    }
     else if (key === "preparationCosts") patch.damage_report = { ...car.damage_report, repairCostEstimate: nullableNumber(value) };
     else if (priceFields.some(([field]) => field === key)) {
       patch[priceFields.find(([field]) => field === key)[2]] = nullableNumber(value);
@@ -139,7 +151,7 @@ export function buildNewInspection(form, { username, creationKey, now = new Date
   return {
     ...patch, name: `${text(form.brand)} ${text(form.model)}`, status: "valuation", lifecycle_stage: "valuation",
     deal_type: "buyout", created_by: username, updated_by: username, updated_at: now,
-    technical_params: { ...patch.technical_params, mobileInspection: { version: INSPECTION_VERSION, creationKey, createdAt: now, completedAt: null } },
+    technical_params: { ...patch.technical_params, mobileInspection: { ...patch.technical_params?.mobileInspection, version: INSPECTION_VERSION, creationKey, createdAt: now, completedAt: null } },
     photos: [], notes: [], equipment: {}, checklist: {}, technical_card_photos: [], cebia_files: [],
     customer_info: patch.customer_info || {},
   };

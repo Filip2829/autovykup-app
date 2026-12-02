@@ -2,7 +2,7 @@ import { validatePriceRecommendationOutput } from "../services/priceRecommendati
 import { createPriceRecommendationSnapshotStore } from "../services/priceRecommendationSnapshots.js";
 import {
   buildEquipmentPatch, buildFormPatch, buildMarketPayload, buildNewInspection, canonicalIdentity,
-  changedFormFields, damageAreas, priceFields, text,
+  changedFormFields, damageAreas, priceFields, readInspectionForm, text,
 } from "./inspectionModel.js";
 
 export class DuplicateInspectionError extends Error {
@@ -248,5 +248,32 @@ export function createInspectionService({ client, username, now = () => new Date
   async function complete(id) {
     return patch(id, latest => ({ technical_params: { ...latest.technical_params, mobileInspection: { ...latest.technical_params?.mobileInspection, version: 1, completedAt: now() } } }));
   }
-  return { get, list, create, saveForm, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete };
+  async function analyzeTechnicalProblem(car) {
+    const form = readInspectionForm(car);
+    if (!form.technicalProblem) throw new Error("Nejdřív popiš projevy technické závady.");
+    const vehicle = Object.fromEntries(
+      ["brand", "model", "year", "engine", "powerKw", "fuel", "transmission", "km"]
+        .filter(key => form[key])
+        .map(key => [key, form[key]])
+    );
+    const analysis = await functionResult(client, "analyze-mobile-technical-problem", {
+      vehicle, problem: form.technicalProblem,
+    });
+    return patch(car.id, latest => {
+      if (readInspectionForm(latest).technicalProblem !== form.technicalProblem) {
+        throw new Error("Popis závady mezitím změnil kolega. Načti aktuální kartu a spusť analýzu znovu.");
+      }
+      const mobileInspection = latest.technical_params?.mobileInspection;
+      return {
+        technical_params: {
+          ...latest.technical_params,
+          mobileInspection: {
+            ...mobileInspection,
+            technicalProblem: { note: form.technicalProblem, analysis },
+          },
+        },
+      };
+    });
+  }
+  return { get, list, create, saveForm, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete, analyzeTechnicalProblem };
 }
