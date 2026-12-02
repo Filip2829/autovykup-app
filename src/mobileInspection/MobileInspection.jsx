@@ -54,6 +54,8 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const [loading, setLoading] = useState(true);
   const [duplicate, setDuplicate] = useState(null);
   const [extraction, setExtraction] = useState(null);
+  const [problemPreview, setProblemPreview] = useState(null);
+  const [problemError, setProblemError] = useState('');
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   const [draftWarning, setDraftWarning] = useState(false);
   const running = useRef(false);
@@ -63,7 +65,9 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const dirty = formDirty || Object.keys(equipmentChanges).length > 0;
   const pendingFiles = uploads.some(item => item.state !== 'done');
   const savedTechnicalProblem = car?.technical_params?.mobileInspection?.technicalProblem;
-  const analysis = savedTechnicalProblem?.note === text(form.technicalProblem) ? savedTechnicalProblem?.analysis : null;
+  const currentProblem = text(form.technicalProblem);
+  const analysis = problemPreview?.note === currentProblem ? problemPreview.analysis
+    : savedTechnicalProblem?.note === currentProblem ? savedTechnicalProblem.analysis : null;
 
   useEffect(() => { savedCallback.current = onSaved; }, [onSaved]);
   useEffect(() => {
@@ -115,16 +119,16 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     const submitted = { ...form };
     const validation = validateInspectionForm(submitted, { creating: !car?.id });
     if (validation) throw new Error(validation);
-    const saved = car?.id ? await service.saveForm(car.id, submitted, baseline, equipmentChanges) : await service.create(submitted, creationKey);
+    const saved = car?.id ? await service.saveForm(car.id, submitted, baseline, equipmentChanges) : await service.create(submitted, creationKey, problemPreview);
     setEquipmentChanges(current => current === equipmentChanges ? {} : current);
     return acceptSaved(saved, submitted);
-  }, [form, baseline, equipmentChanges, car?.id, creationKey, service, acceptSaved]);
+  }, [form, baseline, equipmentChanges, car?.id, creationKey, problemPreview, service, acceptSaved]);
 
-  const run = useCallback(async (label, task) => {
+  const run = useCallback(async (label, task, showError = setError) => {
     if (running.current) return false;
     running.current = true; setBusy(true); setError(''); setNotice(label); setDuplicate(null);
     try { await task(); return true; }
-    catch (e) { setError(e.message || 'Akci se nepodařilo dokončit.'); setNotice(''); if (e instanceof DuplicateInspectionError) setDuplicate(e.car); return false; }
+    catch (e) { showError(e.message || 'Akci se nepodařilo dokončit.'); setNotice(''); if (e instanceof DuplicateInspectionError) setDuplicate(e.car); return false; }
     finally { running.current = false; setBusy(false); }
   }, []);
 
@@ -149,13 +153,14 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     if (pendingFiles || note.trim() || dirty) { setError('Nejdřív ulož rozepsané údaje a poznámku a dokonči nebo odeber nenahrané fotografie.'); return; }
     await run('Otevírám vůz…', async () => {
       const saved = await service.get(id); const fields = readInspectionForm(saved);
+      setProblemPreview(null); setProblemError('');
       setCar(saved); setForm(fields); setBaseline(fields); setUploads([]); setExtraction(null); setDocuments([]); setDamageDescription('');
       await refreshDocuments(saved.id); setNotice('Karta načtena.');
     });
   }
   function newRecord() {
     if (dirty || note.trim() || pendingFiles) { setError('Nejdřív ulož aktuální údaje, poznámku a fotografie.'); return; }
-    setCar(null); const empty = readInspectionForm(); setForm(empty); setBaseline(empty); setCreationKey(crypto.randomUUID()); setNoteKey(crypto.randomUUID()); setDocuments([]); setUploads([]); setExtraction(null); setDamageDescription(''); setError(''); setNotice('');
+    setCar(null); const empty = readInspectionForm(); setForm(empty); setBaseline(empty); setCreationKey(crypto.randomUUID()); setNoteKey(crypto.randomUUID()); setDocuments([]); setUploads([]); setExtraction(null); setDamageDescription(''); setProblemPreview(null); setProblemError(''); setError(''); setNotice('');
   }
   async function saveNote() {
     const submittedNote = note;
@@ -215,12 +220,19 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     await run('Dokončuji prohlídku…', async () => { const active = await saveForm(); const saved = await service.complete(active.id); await acceptSaved(saved, form); setNotice('Prohlídka dokončena. Vůz je v evidenci a můžeš ho dál upravovat.'); });
   }
   async function analyzeTechnicalProblem() {
+    setProblemError('');
     await run(technicalProblemProgress, async () => {
-      const active = await saveForm();
-      const saved = await service.analyzeTechnicalProblem(active);
-      await acceptSaved(saved, form);
+      const result = await service.analyzeTechnicalProblem(form);
+      setProblemPreview({ note: currentProblem, analysis: result });
+      if (!car?.id) {
+        setNotice('Analýza je připravená. Uloží se při založení vozu.');
+        return;
+      }
+      const saved = await service.saveTechnicalProblemAnalysis(car.id, currentProblem, result, baseline.technicalProblem);
+      await acceptSaved(saved, { ...baseline, technicalProblem: currentProblem });
+      setProblemPreview(null);
       setNotice('Analýza závady je uložená v kartě.');
-    });
+    }, setProblemError);
   }
   function back() {
     if (pendingFiles) { setError('Před odchodem dokonči nebo odeber nenahrané fotografie.'); return; }
@@ -258,10 +270,11 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
       <label>Poznámka k závadě
         <textarea value={form.technicalProblem} maxLength={TECHNICAL_PROBLEM_LIMIT} disabled={loading || busy}
           placeholder="Popiš projevy, kdy se objevují, a případný kód z diagnostiky."
-          onChange={event => edit('technicalProblem', event.target.value)} />
+          onChange={event => { setProblemPreview(null); setProblemError(''); edit('technicalProblem', event.target.value); }} />
       </label>
-      <button type="button" className="miPrimary" disabled={busy || loading || !car?.id || text(form.technicalProblem).length < 3}
+      <button type="button" className="miPrimary" disabled={busy || loading || currentProblem.length < 3}
         onClick={analyzeTechnicalProblem}>{busy && notice === technicalProblemProgress ? 'Analyzuji závadu…' : 'Analyzovat závadu AI'}</button>
+      {problemError && <p className="miError" role="alert">{problemError}</p>}
       {analysis && <TechnicalProblemAnalysis analysis={analysis} />}
     </section>
     {uploads.length > 0 && <section className="miCard"><h2>Přenos fotografií</h2>{uploads.map(item => <div className="miUploadRow" key={item.id}><span>{item.name}<small>{item.state === 'done' ? 'Uloženo' : item.state === 'uploading' ? 'Nahrávám…' : item.state === 'failed' ? item.error : 'Čeká na nahrání'}</small></span>{item.state === 'done' ? <Check size={20} /> : <div className="miActions"><button type="button" disabled={busy} onClick={() => uploadFiles([item])}>Zkusit znovu</button><button type="button" disabled={busy} onClick={() => setUploads(current => current.filter(file => file.id !== item.id))}>Odebrat nenahraný soubor</button></div>}</div>)}</section>}

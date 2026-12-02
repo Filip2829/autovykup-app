@@ -100,7 +100,9 @@ test('technical problem analysis is saved to the vehicle and cleared when sympto
   const analysis = { summary: 'Prověřit ventil EGR.', cost: { min: null, max: null }, checks: [], sources: [] };
   client.state.functionResults = { 'analyze-mobile-technical-problem': { data: analysis } };
   const car = await service.create({ ...fixture(), technicalProblem: 'P0401 při zahřátém motoru' }, uuid);
-  const saved = await service.analyzeTechnicalProblem(car);
+  const form = readInspectionForm(car);
+  const result = await service.analyzeTechnicalProblem(form);
+  const saved = await service.saveTechnicalProblemAnalysis(car.id, form.technicalProblem, result, form.technicalProblem);
   assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem, { note: 'P0401 při zahřátém motoru', analysis });
   assert.deepEqual(client.calls[0].body, {
     problem: 'P0401 při zahřátém motoru',
@@ -109,6 +111,17 @@ test('technical problem analysis is saved to the vehicle and cleared when sympto
   const baseline = readInspectionForm(saved);
   const updated = await service.saveForm(saved.id, { ...baseline, technicalProblem: 'Ztráta výkonu za studena' }, baseline);
   assert.deepEqual(updated.technical_params.mobileInspection.technicalProblem, { note: 'Ztráta výkonu za studena' });
+});
+
+test('technical problem analysis can run before creation and ignores unrelated draft validation', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const analysis = { summary: 'Prověřit ventil EGR.', cost: { min: null, max: null }, checks: [], sources: [] };
+  client.state.functionResults = { 'analyze-mobile-technical-problem': { data: analysis } };
+  const draft = { ...fixture(), vin: '', spz: '', customerEmail: 'incomplete', technicalProblem: 'P0401 při zahřátém motoru' };
+  assert.deepEqual(await service.analyzeTechnicalProblem(draft), analysis);
+  assert.equal(client.tables.cars.length, 0);
+  const saved = await service.create({ ...draft, spz: fixture().spz, customerEmail: '' }, uuid, { note: draft.technicalProblem, analysis });
+  assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem.analysis, analysis);
 });
 
 test('a lost creation response can be retried with the same key without a duplicate car', async () => {

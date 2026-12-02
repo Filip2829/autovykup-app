@@ -37,8 +37,8 @@ export function createInspectionService({ client, username, now = () => new Date
     if (error) throw error;
     return data || [];
   }
-  async function create(form, creationKey) {
-    const payload = buildNewInspection(form, { username, creationKey, now: now() });
+  async function create(form, creationKey, problemAnalysis) {
+    const payload = buildNewInspection(form, { username, creationKey, now: now(), problemAnalysis });
     const { data: candidates, error: readError } = await client.from("cars").select("id,name,vin,spz,technical_params");
     if (readError) throw readError;
     const existing = (candidates || []).find(car =>
@@ -248,19 +248,21 @@ export function createInspectionService({ client, username, now = () => new Date
   async function complete(id) {
     return patch(id, latest => ({ technical_params: { ...latest.technical_params, mobileInspection: { ...latest.technical_params?.mobileInspection, version: 1, completedAt: now() } } }));
   }
-  async function analyzeTechnicalProblem(car) {
-    const form = readInspectionForm(car);
-    if (!form.technicalProblem) throw new Error("Nejdřív popiš projevy technické závady.");
+  async function analyzeTechnicalProblem(form) {
+    if (!text(form.brand) || !text(form.model)) throw new Error("V základních údajích doplň značku a model vozu.");
+    const problem = text(form.technicalProblem);
+    if (problem.length < 3) throw new Error("Nejdřív popiš projevy technické závady.");
     const vehicle = Object.fromEntries(
       ["brand", "model", "year", "engine", "powerKw", "fuel", "transmission", "km"]
-        .filter(key => form[key])
-        .map(key => [key, form[key]])
+        .map(key => [key, text(form[key])])
+        .filter(([, value]) => value)
     );
-    const analysis = await functionResult(client, "analyze-mobile-technical-problem", {
-      vehicle, problem: form.technicalProblem,
-    });
-    return patch(car.id, latest => {
-      if (readInspectionForm(latest).technicalProblem !== form.technicalProblem) {
+    return functionResult(client, "analyze-mobile-technical-problem", { vehicle, problem });
+  }
+  async function saveTechnicalProblemAnalysis(id, note, analysis, baselineNote) {
+    return patch(id, latest => {
+      const currentNote = readInspectionForm(latest).technicalProblem;
+      if (currentNote !== baselineNote && currentNote !== note) {
         throw new Error("Popis závady mezitím změnil kolega. Načti aktuální kartu a spusť analýzu znovu.");
       }
       const mobileInspection = latest.technical_params?.mobileInspection;
@@ -269,11 +271,11 @@ export function createInspectionService({ client, username, now = () => new Date
           ...latest.technical_params,
           mobileInspection: {
             ...mobileInspection,
-            technicalProblem: { note: form.technicalProblem, analysis },
+            technicalProblem: { note, analysis },
           },
         },
       };
     });
   }
-  return { get, list, create, saveForm, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete, analyzeTechnicalProblem };
+  return { get, list, create, saveForm, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete, analyzeTechnicalProblem, saveTechnicalProblemAnalysis };
 }

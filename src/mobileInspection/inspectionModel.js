@@ -144,14 +144,18 @@ export function buildFormPatch(car, changes, baseline) {
   if ("brand" in changes || "model" in changes) patch.name = `${merged.brand} ${merged.model}`.trim();
   return patch;
 }
-export function buildNewInspection(form, { username, creationKey, now = new Date().toISOString() }) {
+export function buildNewInspection(form, { username, creationKey, now = new Date().toISOString(), problemAnalysis }) {
   const validation = validateInspectionForm(form, { creating: true });
   if (validation) throw new Error(validation);
   const patch = buildFormPatch({}, form);
+  const mobileInspection = { ...patch.technical_params?.mobileInspection, version: INSPECTION_VERSION, creationKey, createdAt: now, completedAt: null };
+  if (problemAnalysis && mobileInspection.technicalProblem?.note === problemAnalysis.note) {
+    mobileInspection.technicalProblem = problemAnalysis;
+  }
   return {
     ...patch, name: `${text(form.brand)} ${text(form.model)}`, status: "valuation", lifecycle_stage: "valuation",
     deal_type: "buyout", created_by: username, updated_by: username, updated_at: now,
-    technical_params: { ...patch.technical_params, mobileInspection: { ...patch.technical_params?.mobileInspection, version: INSPECTION_VERSION, creationKey, createdAt: now, completedAt: null } },
+    technical_params: { ...patch.technical_params, mobileInspection },
     photos: [], notes: [], equipment: {}, checklist: {}, technical_card_photos: [], cebia_files: [],
     customer_info: patch.customer_info || {},
   };
