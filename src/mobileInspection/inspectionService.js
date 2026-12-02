@@ -84,11 +84,11 @@ export function createInspectionService({ client, username, now = () => new Date
       };
     });
   }
-  async function upload(id, file, { kind, description = "", area = "exterior", attachmentId = uuid() } = {}) {
+  async function upload(id, file, { kind, description, area, attachmentId = uuid() } = {}) {
     if (!["tp", "vehicle", "damage"].includes(kind)) throw new Error("Neznámý druh fotografie.");
     if (!file || !['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type)) throw new Error("Vyber fotografii JPEG, PNG, WebP nebo HEIC.");
     if (file.size > 20 * 1024 * 1024) throw new Error("Fotografie je příliš velká. Zkus menší soubor (nejvýše 20 MB).");
-    if (kind === "damage" && (!text(description) || !damageAreas.some(([key]) => key === area))) throw new Error("K poškození doplň místo a krátký popis.");
+    if (kind === "damage" && area && (!text(description) || !damageAreas.some(([key]) => key === area))) throw new Error("K poškození doplň místo a krátký popis.");
     const current = await get(id); // Do not upload against a deleted or inaccessible card.
     if (!/^[a-f0-9-]{36}$/i.test(attachmentId)) throw new Error("Neplatný identifikátor fotografie.");
     const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" })[file.type] || "jpg";
@@ -128,10 +128,15 @@ export function createInspectionService({ client, username, now = () => new Date
         const changes = { photos: [...(latest.photos || []), url] };
         if (kind === "damage") {
           const report = latest.damage_report || {};
+          const caption = text(description);
+          const reportKey = area || "otherDamage";
+          const previous = text(report[reportKey]);
           changes.damage_report = {
             ...report,
-            [area]: [text(report[area]), text(description)].filter(Boolean).join("\n"),
-            inspectionPhotos: [...(report.inspectionPhotos || []), { id: attachmentId, url, description: text(description), area, createdAt: now(), createdBy: username }],
+            ...(caption && !previous.split("\n").includes(caption)
+              ? { [reportKey]: [previous, caption].filter(Boolean).join("\n") }
+              : {}),
+            inspectionPhotos: [...(report.inspectionPhotos || []), { id: attachmentId, url, description: caption, ...(area ? { area } : {}), createdAt: now(), createdBy: username }],
           };
         }
         return changes;
@@ -144,28 +149,70 @@ export function createInspectionService({ client, username, now = () => new Date
       throw error;
     }
   }
-  async function documents(id) {
+  async function documents(id, { includePdf = false } = {}) {
     const { data, error } = await client.from("vehicle_documents").select("*").eq("car_id", id).order("created_at");
     if (error) throw error;
-    return Promise.all((data || []).filter(doc => (doc.category === 'Technický průkaz' || doc.title?.startsWith("Technický průkaz")) && doc.mime_type?.startsWith("image/")).map(async doc => {
+    const technicalCards = (data || []).filter(doc =>
+      (doc.category === "Technický průkaz" || doc.title?.startsWith("Technický průkaz")) &&
+      (doc.mime_type?.startsWith("image/") || (includePdf && /\.pdf$/i.test(doc.file_path)))
+    );
+    return Promise.all(technicalCards.map(async doc => {
       const { data: signed, error: signingError } = await client.storage.from("vehicle-documents").createSignedUrl(doc.file_path, 3600);
       if (signingError) throw signingError;
       return { ...doc, url: signed.signedUrl };
     }));
   }
-  async function extract(id, source) {
-    const current = await get(id);
-    if (source === "registry") {
-      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(text(current.vin))) throw new Error("Pro načtení z registru doplň a ulož platný VIN.");
-      return functionResult(client, "fetch-vehicle-registry-data", { vin: current.vin });
-    }
-    const photos = await documents(id);
-    if (!photos.length && !(current.technical_card_photos || []).length) throw new Error("Nejdřív vyfoť nebo přidej technický průkaz.");
+  async function extractDocument(current) {
+    const cards = await documents(current.id, { includePdf: true });
+    const files = [...cards.map(doc => doc.url), ...(current.technical_card_photos || [])].filter(Boolean);
+    if (!files.length) return null;
+    const supportedFiles = [...new Set(files)].filter(url => /\.(pdf|jpe?g|png|webp)$/i.test(url.split(/[?#]/, 1)[0]));
+    if (!supportedFiles.length) throw new Error("Pro načtení TP použij PDF, JPEG, PNG nebo WebP.");
     return functionResult(client, "analyze-vehicle-technical-data", {
-      car: { ...current, technicalParams: current.technical_params },
-      technicalCardPhotos: [...photos.map(doc => doc.url), ...(current.technical_card_photos || [])].slice(0, 10),
-      cebiaFiles: [], vehiclePhotos: [],
+      car: { technicalParams: current.technical_params },
+      technicalCardPhotos: supportedFiles.slice(0, 10),
+      cebiaFiles: [], vehiclePhotos: [], readTechnicalCardVin: true,
     });
+  }
+  async function extract(id) {
+    const current = await get(id);
+    const validVin = value => /^[A-HJ-NPR-Z0-9]{17}$/.test(text(value).toUpperCase()) ? text(value).toUpperCase() : "";
+    const savedVin = validVin(current.vin);
+    const lookup = vin => functionResult(client, "fetch-vehicle-registry-data", { vin });
+    const warnings = [];
+    async function readSource(label, read) {
+      try { return await read(); }
+      catch (error) {
+        warnings.push(`${label}: ${error.message}`);
+        return null;
+      }
+    }
+    let [document, registry] = await Promise.all([
+      readSource("Technický průkaz", () => extractDocument(current)),
+      savedVin ? readSource("Datová kostka", () => lookup(savedVin)) : null,
+    ]);
+    const documentVin = validVin(document?.technicalParams?.vin);
+    if (savedVin && documentVin && documentVin !== savedVin) {
+      warnings.push("VIN z technického průkazu se liší od VIN v kartě. Údaje z TP byly vynechány.");
+      document = null;
+    }
+    if (!savedVin && documentVin) registry = await readSource("Datová kostka", () => lookup(documentVin));
+    if (!document && !registry) {
+      throw new Error(warnings.join(" ") || "Přidej technický průkaz nebo doplň platný VIN.");
+    }
+    if (!savedVin && !documentVin) warnings.push("Pro načtení z datové kostky doplň platný VIN.");
+
+    const technicalParams = { ...document?.technicalParams };
+    for (const [key, value] of Object.entries(registry?.technicalParams || {})) {
+      if (text(value)) technicalParams[key] = value;
+    }
+    if (documentVin && !savedVin) technicalParams.vin = documentVin;
+    else delete technicalParams.vin;
+    return {
+      technicalParams,
+      report: [document?.report, registry?.report].filter(Boolean).join("\n\n"),
+      warnings,
+    };
   }
   async function applyExtraction(id, result) {
     return patch(id, latest => {

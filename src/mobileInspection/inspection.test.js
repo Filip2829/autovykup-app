@@ -10,10 +10,13 @@ const instant = '2026-11-09T14:00:00.000Z';
 
 function fakeClient() {
   const tables = { cars: [], vehicle_documents: [] }, objects = new Map(), calls = [];
-  const state = { loseInsertResponse: false, loseUpdateResponse: false, rejectUpdate: false, rejectDocument: false, functionError: null };
+  const state = { loseInsertResponse: false, loseUpdateResponse: false, rejectUpdate: false, rejectDocument: false };
   let sequence = 0;
   const client = { tables, objects, calls, state,
-    functions: { async invoke(name, { body }) { calls.push({ name, body }); return state.functionError ? { error: new Error(state.functionError) } : { data: { technicalParams: { fuel: 'Benzín', powerKw: '66' }, report: 'Výpis registru' }, error: null }; } },
+    functions: { async invoke(name, { body }) {
+      calls.push({ name, body });
+      return state.functionResults?.[name] || { data: { technicalParams: { fuel: 'Benzín', powerKw: '66' }, report: 'Výpis registru' }, error: null };
+    } },
     storage: { from(bucket) { return {
       async upload(path, file) { const key = `${bucket}/${path}`; if (objects.has(key)) return { error: new Error('exists') }; objects.set(key, file); return { error: null }; },
       async download(path) { const data = objects.get(`${bucket}/${path}`); return { data, error: data ? null : new Error('not found') }; },
@@ -125,18 +128,62 @@ test('failed TP attachment keeps its stable object for retry; successful retry a
   assert.equal(client.objects.size, 1); assert.equal(client.tables.vehicle_documents.length, 1);
 });
 
-test('unsupported files and undescribed damage never start an upload', async () => {
+test('unsupported files and invalid legacy damage categories never start an upload', async () => {
   const client = fakeClient(), service = makeService(client), car = await service.create(fixture(), uuid);
   await assert.rejects(service.upload(car.id, new File(['bad'], 'bad.svg', { type: 'image/svg+xml' }), { kind: 'vehicle' }));
-  await assert.rejects(service.upload(car.id, photo(), { kind: 'damage' }));
+  await assert.rejects(service.upload(car.id, photo(), { kind: 'damage', area: 'invalid' }));
   assert.equal(client.objects.size, 0);
+});
+
+test('damage photos can be uploaded without a location or description', async () => {
+  const client = fakeClient(), service = makeService(client), car = await service.create(fixture(), uuid);
+  client.tables.cars[0].damage_report.exterior = 'Původní oděrka';
+  const saved = await service.upload(car.id, photo(), { kind: 'damage' });
+  assert.equal(saved.photos.length, 1);
+  assert.equal(saved.damage_report.exterior, 'Původní oděrka');
+  assert.equal(saved.damage_report.inspectionPhotos[0].area, undefined);
+  assert.equal(saved.damage_report.inspectionPhotos[0].description, '');
 });
 
 test('registry output is a proposal; accepting it fills blanks without overwriting manual data', async () => {
   const client = fakeClient(), service = makeService(client), car = await service.create(fixture(), uuid);
-  const result = await service.extract(car.id, 'registry'); assert.equal(client.tables.cars[0].technical_params.powerKw, '');
+  const result = await service.extract(car.id); assert.equal(client.tables.cars[0].technical_params.powerKw, '');
   const saved = await service.applyExtraction(car.id, { ...result, technicalParams: { ...result.technicalParams, fuel: 'Nafta' } });
   assert.equal(saved.technical_params.fuel, 'Benzín'); assert.equal(saved.technical_params.powerKw, '66');
+});
+
+test('technical lookup reads VIN from the TP when missing and combines both sources', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const car = await service.create({ ...fixture(), vin: '' }, uuid);
+  await service.upload(car.id, photo(), { kind: 'tp' });
+  client.state.functionResults = {
+    'analyze-vehicle-technical-data': { data: { technicalParams: { vin: fixture().vin, transmission: 'Manuální', powerKw: '65' }, report: 'TP' } },
+  };
+  const result = await service.extract(car.id);
+  assert.deepEqual(client.calls.map(call => call.name), ['analyze-vehicle-technical-data', 'fetch-vehicle-registry-data']);
+  assert.equal(client.calls[0].body.readTechnicalCardVin, true);
+  assert.equal(client.calls[1].body.vin, fixture().vin);
+  assert.deepEqual(result.technicalParams, { vin: fixture().vin, transmission: 'Manuální', powerKw: '66', fuel: 'Benzín' });
+  assert.equal(client.tables.cars[0].vin, '');
+});
+
+test('technical lookup retains TP data when the registry fails and skips a mismatched TP', async () => {
+  const client = fakeClient(), service = makeService(client), car = await service.create(fixture(), uuid);
+  await service.upload(car.id, photo(), { kind: 'tp' });
+  client.state.functionResults = {
+    'analyze-vehicle-technical-data': { data: { technicalParams: { vin: car.vin, transmission: 'Manuální' } } },
+    'fetch-vehicle-registry-data': { error: new Error('Služba je nedostupná.') },
+  };
+  const result = await service.extract(car.id);
+  assert.equal(result.technicalParams.transmission, 'Manuální');
+  assert.match(result.warnings[0], /Datová kostka/);
+
+  delete client.state.functionResults['fetch-vehicle-registry-data'];
+  client.state.functionResults['analyze-vehicle-technical-data'].data.technicalParams.vin = 'VF1FL000272669225';
+  const mismatched = await service.extract(car.id);
+  assert.equal(mismatched.technicalParams.transmission, undefined);
+  assert.equal(mismatched.technicalParams.powerKw, '66');
+  assert.match(mismatched.warnings[0], /liší/);
 });
 
 test('market requests use saved technical data and costs, while cached results do not modify saved prices', async () => {

@@ -249,10 +249,12 @@ Deno.serve(async (req) => {
       cebiaFiles = [],
       vehiclePhotos = [],
       equipmentOnly = false,
+      readTechnicalCardVin = false,
     } =
       await req.json();
 
     const vehicleContext = sanitizeCar(car);
+    if (readTechnicalCardVin === true) vehicleContext.vin = "";
 
     const allFiles = [
       ...(technicalCardPhotos || []),
@@ -293,7 +295,7 @@ Vrať POUZE validní JSON bez markdownu:
 
 {
   "technicalParams": {
-    "brand": "",
+    ${readTechnicalCardVin === true ? '"vin": "",\n    ' : ""}"brand": "",
     "model": "",
     "version": "",
     "equipmentLevel": "",
@@ -336,7 +338,7 @@ Vrať POUZE validní JSON bez markdownu:
 }
 
 Mapování technických parametrů:
-- brand = značka / tovární značka
+${readTechnicalCardVin === true ? "- vin = přesně opiš všech 17 znaků VIN z pole E technického průkazu. Hodnotu vrať jen při bezpečném přečtení všech znaků.\n" : ""}- brand = značka / tovární značka
 - model = model / obchodní označení
 - version = verze, motor nebo obchodní varianta, např. 0.9 TCe
 - equipmentLevel = přesný obchodní název výbavového stupně, pouze pokud je výslovně uveden v CEBIA nebo jiném dokumentu; ne motor ani interní typový kód
