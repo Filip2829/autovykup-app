@@ -248,7 +248,7 @@ export function createInspectionService({ client, username, now = () => new Date
   async function complete(id) {
     return patch(id, latest => ({ technical_params: { ...latest.technical_params, mobileInspection: { ...latest.technical_params?.mobileInspection, version: 1, completedAt: now() } } }));
   }
-  async function analyzeTechnicalProblem(form) {
+  async function analyzeTechnicalProblem(form, onProgress) {
     if (!text(form.brand) || !text(form.model)) throw new Error("V základních údajích doplň značku a model vozu.");
     const problem = text(form.technicalProblem);
     if (problem.length < 3) throw new Error("Nejdřív popiš projevy technické závady.");
@@ -257,7 +257,35 @@ export function createInspectionService({ client, username, now = () => new Date
         .map(key => [key, text(form[key])])
         .filter(([, value]) => value)
     );
-    return functionResult(client, "analyze-mobile-technical-problem", { vehicle, problem });
+    const functionName = "analyze-mobile-technical-problem";
+    const problems = [];
+    for (const rawLine of problem.split(/[\r\n;]+/)) {
+      const line = text(rawLine);
+      if (!line) continue;
+      const possibleList = /(?<!\d),|,(?!\d)|\s(?:a|dále|také|navíc|plus)\s/i.test(line);
+      if (!possibleList) {
+        problems.push(line);
+        continue;
+      }
+      const split = await functionResult(client, functionName, { mode: "split", problem: line });
+      if (!Array.isArray(split.problems) || !split.problems.length) {
+        throw new Error("Závady se nepodařilo rozdělit. Zkus uvést každou závadu na samostatném řádku.");
+      }
+      problems.push(...split.problems);
+    }
+
+    const results = [];
+    for (const [index, item] of problems.entries()) {
+      onProgress?.(index + 1, problems.length);
+      try {
+        const analysis = await functionResult(client, functionName, { vehicle, problem: item });
+        results.push({ problem: item, analysis });
+      } catch (error) {
+        results.push({ problem: item, error: error.message || "Analýza této závady se nezdařila." });
+      }
+    }
+    if (!results.length) throw new Error("Nejdřív popiš projevy technické závady.");
+    return { problems: results };
   }
   async function saveTechnicalProblemAnalysis(id, note, analysis, baselineNote) {
     return patch(id, latest => {

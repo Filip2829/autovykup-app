@@ -16,7 +16,9 @@ function fakeClient() {
   const client = { tables, objects, calls, state,
     functions: { async invoke(name, { body }) {
       calls.push({ name, body });
-      return state.functionResults?.[name] || { data: { technicalParams: { fuel: 'Benzín', powerKw: '66' }, report: 'Výpis registru' }, error: null };
+      const result = state.functionResults?.[name];
+      if (typeof result === 'function') return result(body);
+      return result || { data: { technicalParams: { fuel: 'Benzín', powerKw: '66' }, report: 'Výpis registru' }, error: null };
     } },
     storage: { from(bucket) { return {
       async upload(path, file) { const key = `${bucket}/${path}`; if (objects.has(key)) return { error: new Error('exists') }; objects.set(key, file); return { error: null }; },
@@ -103,7 +105,9 @@ test('technical problem analysis is saved to the vehicle and cleared when sympto
   const form = readInspectionForm(car);
   const result = await service.analyzeTechnicalProblem(form);
   const saved = await service.saveTechnicalProblemAnalysis(car.id, form.technicalProblem, result, form.technicalProblem);
-  assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem, { note: 'P0401 při zahřátém motoru', analysis });
+  assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem, {
+    note: 'P0401 při zahřátém motoru', analysis: { problems: [{ problem: 'P0401 při zahřátém motoru', analysis }] },
+  });
   assert.deepEqual(client.calls[0].body, {
     problem: 'P0401 při zahřátém motoru',
     vehicle: { brand: 'Renault', model: 'Clio', year: '2020', km: '50000', fuel: 'Benzín' },
@@ -118,10 +122,42 @@ test('technical problem analysis can run before creation and ignores unrelated d
   const analysis = { summary: 'Prověřit ventil EGR.', cost: { min: null, max: null }, checks: [], sources: [] };
   client.state.functionResults = { 'analyze-mobile-technical-problem': { data: analysis } };
   const draft = { ...fixture(), vin: '', spz: '', customerEmail: 'incomplete', technicalProblem: 'P0401 při zahřátém motoru' };
-  assert.deepEqual(await service.analyzeTechnicalProblem(draft), analysis);
+  const result = await service.analyzeTechnicalProblem(draft);
+  assert.deepEqual(result, { problems: [{ problem: draft.technicalProblem, analysis }] });
   assert.equal(client.tables.cars.length, 0);
-  const saved = await service.create({ ...draft, spz: fixture().spz, customerEmail: '' }, uuid, { note: draft.technicalProblem, analysis });
-  assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem.analysis, analysis);
+  const saved = await service.create({ ...draft, spz: fixture().spz, customerEmail: '' }, uuid, { note: draft.technicalProblem, analysis: result });
+  assert.deepEqual(saved.technical_params.mobileInspection.technicalProblem.analysis, result);
+});
+
+test('comma-separated faults run one by one without losing context or stopping after a failed fault', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const commaList = 'Píská z levého kola, hlavně při brzdění, nefunguje klimatizace';
+  const problems = ['Píská z levého kola, hlavně při brzdění', 'nefunguje klimatizace', 'Únik asi 2,5 l oleje'];
+  let releaseFirst;
+  const firstInFlight = new Promise(resolve => { releaseFirst = resolve; });
+  let signalFirst;
+  const firstStarted = new Promise(resolve => { signalFirst = resolve; });
+  client.state.functionResults = {
+    'analyze-mobile-technical-problem': async body => {
+      if (body.mode === 'split') return { data: { problems: problems.slice(0, 2) } };
+      if (body.problem === problems[0]) { signalFirst(); await firstInFlight; }
+      if (body.problem === problems[1]) return { error: new Error('Závadu se nepodařilo vyhodnotit.') };
+      return { data: { summary: body.problem } };
+    },
+  };
+  const progress = [];
+  const pending = service.analyzeTechnicalProblem({ ...fixture(), technicalProblem: `${commaList}\n${problems[2]}` }, (...args) => progress.push(args));
+  await firstStarted;
+  assert.deepEqual(client.calls.map(call => call.body.problem), [commaList, problems[0]]);
+  releaseFirst();
+  const result = await pending;
+  assert.deepEqual(client.calls.map(call => call.body.problem), [commaList, ...problems]);
+  assert.deepEqual(progress, [[1, 3], [2, 3], [3, 3]]);
+  assert.deepEqual(result.problems, [
+    { problem: problems[0], analysis: { summary: problems[0] } },
+    { problem: problems[1], error: 'Závadu se nepodařilo vyhodnotit.' },
+    { problem: problems[2], analysis: { summary: problems[2] } },
+  ]);
 });
 
 test('a lost creation response can be retried with the same key without a duplicate car', async () => {

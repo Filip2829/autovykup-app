@@ -119,7 +119,9 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     const submitted = { ...form };
     const validation = validateInspectionForm(submitted, { creating: !car?.id });
     if (validation) throw new Error(validation);
-    const saved = car?.id ? await service.saveForm(car.id, submitted, baseline, equipmentChanges) : await service.create(submitted, creationKey, problemPreview);
+    const saved = car?.id
+      ? await service.saveForm(car.id, submitted, baseline, equipmentChanges)
+      : await service.create(submitted, creationKey, problemPreview?.analysis.problems.some(item => item.analysis) ? problemPreview : undefined);
     setEquipmentChanges(current => current === equipmentChanges ? {} : current);
     return acceptSaved(saved, submitted);
   }, [form, baseline, equipmentChanges, car?.id, creationKey, problemPreview, service, acceptSaved]);
@@ -222,16 +224,23 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   async function analyzeTechnicalProblem() {
     setProblemError('');
     await run(technicalProblemProgress, async () => {
-      const result = await service.analyzeTechnicalProblem(form);
+      const result = await service.analyzeTechnicalProblem(form, (index, total) => {
+        setNotice(`${technicalProblemProgress} Závada ${index} z ${total}.`);
+      });
       setProblemPreview({ note: currentProblem, analysis: result });
+      const incomplete = result.problems.some(item => item.error);
+      if (result.problems.every(item => !item.analysis)) {
+        setNotice('Analýza závad se nezdařila.');
+        return;
+      }
       if (!car?.id) {
-        setNotice('Analýza je připravená. Uloží se při založení vozu.');
+        setNotice(incomplete ? 'Část závad se podařilo vyhodnotit. Výsledky se uloží při založení vozu.' : 'Analýza je připravená. Uloží se při založení vozu.');
         return;
       }
       const saved = await service.saveTechnicalProblemAnalysis(car.id, currentProblem, result, baseline.technicalProblem);
       await acceptSaved(saved, { ...baseline, technicalProblem: currentProblem });
       setProblemPreview(null);
-      setNotice('Analýza závady je uložená v kartě.');
+      setNotice(incomplete ? 'Do karty byly uloženy dostupné výsledky analýzy.' : 'Výsledky analýzy jsou uložené v kartě.');
     }, setProblemError);
   }
   function back() {
@@ -269,13 +278,20 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
       <div className="miSectionTitle"><b>7</b><div><h2>Technické nedostatky</h2></div></div>
       <label>Poznámka k závadě
         <textarea value={form.technicalProblem} maxLength={TECHNICAL_PROBLEM_LIMIT} disabled={loading || busy}
-          placeholder="Popiš projevy, kdy se objevují, a případný kód z diagnostiky."
+          placeholder="Popiš projevy a případný kód z diagnostiky. Více závad odděl čárkou nebo novým řádkem."
           onChange={event => { setProblemPreview(null); setProblemError(''); edit('technicalProblem', event.target.value); }} />
       </label>
       <button type="button" className="miPrimary" disabled={busy || loading || currentProblem.length < 3}
-        onClick={analyzeTechnicalProblem}>{busy && notice === technicalProblemProgress ? 'Analyzuji závadu…' : 'Analyzovat závadu AI'}</button>
+        onClick={analyzeTechnicalProblem}>{busy && notice.startsWith(technicalProblemProgress) ? 'Analyzuji…' : 'Analyzovat závadu AI'}</button>
+      {busy && notice.startsWith(technicalProblemProgress) && <p role="status">{notice}</p>}
       {problemError && <p className="miError" role="alert">{problemError}</p>}
-      {analysis && <TechnicalProblemAnalysis analysis={analysis} />}
+      {analysis?.problems ? analysis.problems.map((item, index) => (
+        <section key={index} aria-label={`Závada ${index + 1}`}>
+          <h3>{index + 1}. {item.problem}</h3>
+          {item.analysis ? <TechnicalProblemAnalysis analysis={item.analysis} />
+            : <p className="miError">{item.error}</p>}
+        </section>
+      )) : analysis && <TechnicalProblemAnalysis analysis={analysis} />}
     </section>
     {uploads.length > 0 && <section className="miCard"><h2>Přenos fotografií</h2>{uploads.map(item => <div className="miUploadRow" key={item.id}><span>{item.name}<small>{item.state === 'done' ? 'Uloženo' : item.state === 'uploading' ? 'Nahrávám…' : item.state === 'failed' ? item.error : 'Čeká na nahrání'}</small></span>{item.state === 'done' ? <Check size={20} /> : <div className="miActions"><button type="button" disabled={busy} onClick={() => uploadFiles([item])}>Zkusit znovu</button><button type="button" disabled={busy} onClick={() => setUploads(current => current.filter(file => file.id !== item.id))}>Odebrat nenahraný soubor</button></div>}</div>)}</section>}
     <section className="miCard"><div className="miSectionTitle"><b>8</b><div><h2>Nacenění</h2></div></div>{field('preparationCosts',{type:'number'})}<div className="miFields">{['customerExpectedPrice', 'customerExpectedPriceMax'].map(key => field(key,{type:'number'}))}{field('valuationDate',{type:'date'})}</div><button type="button" disabled={busy || !car?.id} onClick={finish}><Check size={18} />Dokončit prohlídku</button>{car?.id && <button type="button" disabled={busy || dirty || pendingFiles || Boolean(note.trim())} onClick={() => onOpenVehicle?.(car.id)}>Otevřít běžnou kartu vozu →</button>}</section>
