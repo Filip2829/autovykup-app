@@ -1,28 +1,6 @@
-function buildDownloadHtml(cardElement) {
-  const styles = Array.from(document.styleSheets)
-    .map((sheet) => {
-      try {
-        return Array.from(sheet.cssRules)
-          .map((rule) => rule.cssText)
-          .join("\n");
-      } catch {
-        return "";
-      }
-    })
-    .join("\n");
-
-  return `<!doctype html>
-<html lang="cs">
-<head>
-  <meta charset="utf-8" />
-  <title>A4 karta vozu</title>
-  <style>${styles}</style>
-</head>
-<body>
-  ${cardElement.outerHTML}
-</body>
-</html>`;
-}
+import { useEffect, useRef } from "react";
+import cardStyles from "../templates/opportunity-classic/OpportunityClassic.css?inline";
+import { buildMarketingCardDocument } from "./marketingCardDocument.js";
 
 function getSafeFileName(value) {
   return String(value || "a4-karta-vozu")
@@ -33,14 +11,39 @@ function getSafeFileName(value) {
 }
 
 export default function MarketingActions({ cardRef, fileName }) {
+  const activePrint = useRef(null);
+  useEffect(() => () => activePrint.current?.remove(), []);
+
   function printCard() {
-    window.print();
+    if (!cardRef.current) return;
+
+    activePrint.current?.remove();
+    const frame = document.createElement("iframe");
+    frame.title = "Tisk karty vozu";
+    frame.tabIndex = -1;
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:920px;height:1280px;border:0";
+    frame.addEventListener("load", async () => {
+      const printWindow = frame.contentWindow;
+      if (!printWindow) return;
+      await frame.contentDocument?.fonts?.ready;
+      if (activePrint.current !== frame) return;
+      printWindow.addEventListener("afterprint", () => {
+        frame.remove();
+        if (activePrint.current === frame) activePrint.current = null;
+      }, { once: true });
+      printWindow.focus();
+      printWindow.print();
+    }, { once: true });
+    frame.srcdoc = buildMarketingCardDocument(cardRef.current.outerHTML, cardStyles);
+    activePrint.current = frame;
+    document.body.append(frame);
   }
 
   function downloadCard() {
     if (!cardRef.current) return;
 
-    const html = buildDownloadHtml(cardRef.current);
+    const html = buildMarketingCardDocument(cardRef.current.outerHTML, cardStyles);
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

@@ -1,7 +1,8 @@
 import { formatVehicleCurrency } from "../../utils/vehicleEconomy.js";
 import { buildVehicleProfile } from "../../utils/buildVehicleProfile.js";
 import { normalizeEquipment } from "../../utils/vehicleEquipment.js";
-import { getListingFinancing } from "../../utils/vehicleListing.js";
+import { getListingFinancing, normalizeCalendarDate } from "../../utils/vehicleListing.js";
+import { getOnlineListingFacts } from "../../utils/buildOnlineListingText.js";
 
 const fallbackText = "Neuvedeno";
 
@@ -73,7 +74,7 @@ function maskVin(vin) {
   return `${normalizedVin.slice(0, 6)}....${normalizedVin.slice(-4)}`;
 }
 
-function getSelectedEquipment(equipment = {}, limit = 10) {
+function getSelectedEquipment(equipment = {}, limit = 18) {
   const selected = Object.entries(normalizeEquipment(Object.fromEntries(
     Object.entries(equipment).map(([label, enabled]) => [label, Boolean(enabled)])
   )))
@@ -90,64 +91,20 @@ function getSelectedEquipment(equipment = {}, limit = 10) {
   return [...prioritySelected, ...remainingSelected].slice(0, limit);
 }
 
-function hasKnownDamage(car) {
-  const damageReport = car.damageReport || {};
-  const cebiaHistory = car.cebiaHistory || {};
-
-  return [
-    damageReport.overallCondition,
-    damageReport.exterior,
-    damageReport.interior,
-    damageReport.technical,
-    damageReport.tiresBrakes,
-    damageReport.otherDamage,
-    damageReport.note,
-    cebiaHistory.damageHistory,
-  ].some(hasValue);
+function formatStkDate(value) {
+  const date = normalizeCalendarDate(value);
+  return date ? date.split("-").reverse().join(".") : fallbackText;
 }
 
-function getTruthfulGuarantees(car) {
-  const highlightsText = String(car.advertisingData?.highlights || "").toLowerCase();
-  const knownDamage = hasKnownDamage(car);
-  const guarantees = [];
-
-  if (
-    car.checklist?.["Servisní historie"] ||
-    highlightsText.includes("servis")
-  ) {
-    guarantees.push("Pravidelný servis");
-  }
-
-  if (
-    !knownDamage &&
-    (highlightsText.includes("nehavarováno") ||
-      highlightsText.includes("bez nehod"))
-  ) {
-    guarantees.push("Bez nehod");
-  } else if (knownDamage) {
-    guarantees.push("Známé vady uvedeny transparentně");
-  } else {
-    guarantees.push("Ověřená historie vozu");
-  }
-
-  if (
-    car.checklist?.["Kontrola CEBIA / CarVertical"] ||
-    hasValue(car.aiCebiaReport)
-  ) {
-    guarantees.push("CEBIA / ověřená historie");
-  }
-
-  if (
-    car.checklist?.["Mechanická prohlídka + diagnostika"] ||
-    hasValue(car.damageReport?.overallCondition)
-  ) {
-    guarantees.push("Stav vozu prověřen");
-  }
-
-  return [...new Set(guarantees)].slice(0, 4);
+function formatDrive(value) {
+  const drive = getValue(value);
+  const axles = drive.toLowerCase().replace(/\s/gu, "").replace("×", "x");
+  if (axles === "4x2") return "Přední";
+  if (axles === "4x4") return "4x4";
+  return drive;
 }
 
-function getHighlights(car) {
+function getHighlights(car, serviceHistory) {
   const explicitHighlights = getLines(car.advertisingData?.highlights, 5);
   if (explicitHighlights.length > 0) return explicitHighlights;
 
@@ -166,9 +123,7 @@ function getHighlights(car) {
     highlights.push("České auto");
   }
 
-  if (car.checklist?.["Servisní historie"]) {
-    highlights.push("Pravidelný servis");
-  }
+  if (serviceHistory === "Doložená") highlights.push("Doložená servisní historie");
 
   if (
     String(technicalParams.fuel || "").toLowerCase().includes("diesel") ||
@@ -185,11 +140,9 @@ function getHighlights(car) {
   return highlights.slice(0, 5);
 }
 
-function getServiceHistory(car) {
-  if (car.checklist?.["Servisní historie"]) return "Doložená";
-  if (car.advertisingData?.highlights?.toLowerCase().includes("servis")) {
-    return "Uvedena";
-  }
+function getServiceHistory(profile, facts) {
+  if (profile.history.serviceHistoryConfirmed) return "Doložená";
+  if (facts.includes("Pravidelný servis") || facts.includes("Servisní historie")) return "Uvedena";
   return fallbackText;
 }
 
@@ -231,7 +184,7 @@ function buildReadiness(vehicle) {
   };
 }
 
-export function buildMarketingVehicle(selectedCar) {
+export function buildMarketingVehicle(selectedCar, { documents = [] } = {}) {
   const car = selectedCar || {};
   const vehicleProfile = buildVehicleProfile(selectedCar);
   const technicalParams = car.technicalParams || {};
@@ -247,6 +200,20 @@ export function buildMarketingVehicle(selectedCar) {
       ? vehicleProfile.technical.year
       : "";
   const expectedSalePrice = getMarketingSalePrice(vehicleProfile.pricing);
+  const { history } = vehicleProfile;
+  const facts = getOnlineListingFacts(car, vehicleProfile);
+  const serviceHistory = getServiceHistory(vehicleProfile, facts);
+  const verifiedCebia = history.cebiaDocumentsAvailable || history.cebiaReportAvailable ||
+    documents.some(document => document.category === "CEBIA" && String(document.car_id ?? document.carId) === String(car.id));
+  const ownersCount = [technicalParams.ownersCount, history.ownersCount]
+    .map(value => getOptionalValue(value)).find(value => /^\d+$/.test(value));
+  const vatDeductible = technicalParams.vatDeductible === true ||
+    (technicalParams.vatDeductible === "yes" && technicalParams.onlineValuation?.vat !== "yes");
+  const guarantees = [
+    facts.includes("Pravidelný servis") ? "Pravidelný servis" : history.serviceHistoryConfirmed && "Doložená servisní historie",
+    car.checklist?.["Mechanická prohlídka + diagnostika"] === true && "Mechanická prohlídka a diagnostika",
+    verifiedCebia && "Prověřeno CEBIA",
+  ].filter(Boolean);
 
   const vehicle = {
     title: getValue(vehicleProfile.identity.name),
@@ -269,7 +236,8 @@ export function buildMarketingVehicle(selectedCar) {
         : fallbackText,
       origin: getValue(cebiaHistory.countryOfOrigin, technicalParams.origin),
       firstOwner: getFirstOwner(car),
-      serviceHistory: getServiceHistory(car),
+      serviceHistory,
+      ownersCount: getValue(ownersCount),
       warranty: getValue(
         vehicleProfile.history.warranty,
         technicalParams.warranty,
@@ -282,18 +250,19 @@ export function buildMarketingVehicle(selectedCar) {
       power: hasValue(profileTechnical?.powerKw)
         ? `${profileTechnical.powerKw} kW`
         : fallbackText,
-      drive: getValue(profileTechnical?.drive),
+      drive: formatDrive(profileTechnical?.drive),
+      equipmentLevel: getValue(profileTechnical?.equipmentLevel),
       consumption: getValue(profileTechnical?.consumption),
       emissions: getValue(profileTechnical?.emissions),
       color: getValue(profileTechnical?.color),
       bodyType: getValue(profileTechnical?.bodyType),
-      stk: getValue(
-        hasMarketingTechnicalParams ? vehicleProfile.history.stk : ""
-      ),
+      stk: formatStkDate(hasMarketingTechnicalParams ? history.stk : ""),
     },
     equipment: getSelectedEquipment(car.equipment),
-    highlights: getHighlights(car),
-    guarantees: getTruthfulGuarantees(car),
+    highlights: getHighlights(car, serviceHistory),
+    guarantees,
+    verifiedCebia,
+    vatDeductible,
     condition: getValue(
       damageReport.overallCondition,
       advertisingData.defects,

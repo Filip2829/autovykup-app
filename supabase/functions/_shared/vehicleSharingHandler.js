@@ -75,6 +75,30 @@ async function listManagerSubmissions(carIds) {
   }));
 }
 
+async function listManagerInbox(userId) {
+  const links = await checked(db.from('vehicle_share_links')
+    .select(`id,car_id,request_id,vehicleName:payload->vehicle->>name,submission:${submissionPath}`)
+    .eq('created_by', userId).eq('audience', 'manager').not(submissionPath, 'is', null)
+    .order(`${submissionPath}->>submittedAt`, { ascending: false, nullsFirst: false })
+    .order('id', { ascending: false }).limit(100));
+  const requestIds = [...new Set(links.map(link => link.request_id).filter(Boolean))];
+  const requests = requestIds.length ? await checked(db.from('valuation_requests')
+    .select('id,number,converted_car_id').in('id', requestIds)
+    .eq('is_test', false).neq('status', 'draft')) : [];
+  const byRequest = new Map(requests.map(request => [request.id, request]));
+
+  return links.flatMap(link => {
+    const request = byRequest.get(link.request_id);
+    if (!Number.isFinite(Date.parse(link.submission?.submittedAt)) || (link.request_id && !request)) return [];
+    const carId = link.car_id ?? request?.converted_car_id;
+    return [{
+      id: link.id, carId: carId == null ? null : String(carId),
+      requestId: request?.id ?? null, requestNumber: request?.number ?? null,
+      vehicleName: link.vehicleName, submission: link.submission,
+    }];
+  });
+}
+
 return async (req) => {
   const origin = req.headers.get('origin') || '';
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', Vary: 'Origin',
@@ -100,12 +124,13 @@ return async (req) => {
         ? { ...offer, managerNote: managerReply(link) }
         : offer);
     }
-    if (!['preview', 'create', 'list', 'revoke', 'upload', 'list-manager-submissions'].includes(b.action)) return reply({ error: 'Neznámá operace.' }, 400);
+    if (!['preview', 'create', 'list', 'revoke', 'upload', 'list-manager-submissions', 'list-manager-inbox'].includes(b.action)) return reply({ error: 'Neznámá operace.' }, 400);
     const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
     const { data: { user }, error } = await db.auth.getUser(token);
     if (error || !user) return reply({ error: 'Přihlaste se.' }, 401);
     const staff = await checked(db.from('valuation_staff').select('user_id').eq('user_id', user.id).maybeSingle());
     if (!staff) return reply({ error: 'Ke sdílení podkladů nemáte oprávnění.' }, 403);
+    if (b.action === 'list-manager-inbox') return reply({ submissions: await listManagerInbox(user.id) });
     if (b.action === 'list-manager-submissions') {
       if (!Array.isArray(b.carIds) || !b.carIds.length || b.carIds.length > 100 ||
           b.carIds.some(id => typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id))) {

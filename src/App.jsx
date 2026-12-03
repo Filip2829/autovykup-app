@@ -44,6 +44,7 @@ import CustomerVehicleMatchesOverview from "./components/customers/CustomerVehic
 import VehicleInterestedCustomers from "./components/VehicleInterestedCustomers.jsx";
 import VehicleModuleNavigation from "./components/VehicleModuleNavigation.jsx";
 import ManagerValuationButton from "./sharing/ManagerValuationButton.jsx";
+import ManagerValuationNotifications from "./sharing/ManagerValuationNotifications.jsx";
 import useManagerValuations from "./sharing/useManagerValuations.js";
 import VehicleAiAssistant from "./components/ai/VehicleAiAssistant.jsx";
 import { getAvailableAiModules } from "./ai/aiModuleRegistry.js";
@@ -666,6 +667,7 @@ export default function App() {
   const [customersError, setCustomersError] = useState("");
   const [newMatchCount, setNewMatchCount] = useState(0);
   const [appNotification, setAppNotification] = useState(null);
+  const [managerRequestFocus, setManagerRequestFocus] = useState(null);
   const [listMode, setListMode] = useState("valuation");
   const marketingCardRef = useRef(null);
   const [vehicleDocuments, setVehicleDocuments] = useState([]);
@@ -836,6 +838,19 @@ export default function App() {
     const { data, error } = await supabase.from("cars").select("*").eq("id", id).single();
     if (error || !data) { alert("Kartu vozu se nepodařilo načíst."); return; }
     selectCar(prepareCar(data));
+  }
+
+  function openManagerValuationSource({ carId, requestId }) {
+    if (carId) {
+      const car = cars.find(item => String(item.id) === carId);
+      if (car) selectCar(car);
+      else void openMobileVehicle(carId);
+      return;
+    }
+    if (requestId) {
+      setManagerRequestFocus(requestId);
+      setView("onlineValuations");
+    }
   }
 
   async function refreshCustomers() {
@@ -1908,7 +1923,7 @@ export default function App() {
   ];
   const marketingVehicle =
     selectedCar && hasVehicleStatus(selectedCar.status, postPurchaseStatusGroup)
-      ? buildMarketingVehicle(selectedCar)
+      ? buildMarketingVehicle(selectedCar, { documents: vehicleDocuments })
       : null;
 
   return (
@@ -1921,6 +1936,7 @@ export default function App() {
         </div>
 
         <div className="headerActions">
+          <ManagerValuationNotifications key={user.id} userId={user.id} onOpenSource={openManagerValuationSource} />
           <button className="primary" onClick={() => setView("new")}>
             <Plus size={18} />
             Nový výkup
@@ -2031,7 +2047,7 @@ export default function App() {
                 <button onClick={() => setView("tires")}>Otevřít</button>
               </div>
 
-              <ValuationMenuCard onOpen={() => setView("onlineValuations")} />
+              <ValuationMenuCard onOpen={() => { setManagerRequestFocus(null); setView("onlineValuations"); }} />
               <div className="module auctionRadarMenuCard">
                 <Radar />
                 <h3>Aukční radar</h3>
@@ -2077,7 +2093,8 @@ export default function App() {
         />
       )}
       {view === "onlineValuations" && (
-        <ValuationInbox onBack={() => setView("home")} onConverted={loadCars} />
+        <ValuationInbox key={managerRequestFocus || "inbox"} initialRequestId={managerRequestFocus}
+          onBack={() => { setManagerRequestFocus(null); setView("home"); }} onConverted={loadCars} />
       )}
       {view === "customers" && (
         <CustomerList

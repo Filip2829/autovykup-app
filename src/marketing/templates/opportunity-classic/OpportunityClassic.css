@@ -20,7 +20,7 @@
   color: var(--oc-text);
   box-shadow: var(--oc-shadow);
   display: grid;
-  grid-template-rows: 96px 190px 78px auto minmax(280px, 1fr) 44px 91px;
+  grid-template-rows: 96px minmax(190px, auto) auto auto minmax(250px, 1fr) 44px 91px;
   font-family: Inter, Arial, sans-serif;
   overflow: hidden;
 }
@@ -104,7 +104,7 @@
 
 .ocHero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 384px);
   gap: 20px;
   align-items: center;
   padding: 28px 48px 18px;
@@ -122,7 +122,7 @@
 .ocHeroIntro h1 {
   margin: 0;
   color: var(--oc-black);
-  font-size: 46px;
+  font-size: 50px;
   font-weight: 950;
   line-height: 0.98;
   letter-spacing: -0.035em;
@@ -138,31 +138,27 @@
   align-items: flex-end;
   justify-content: center;
   text-align: right;
-  overflow: hidden;
+  gap: 8px;
 }
 
 .ocPriceBox {
-  width: max-content;
-  min-width: 260px;
-  max-width: 360px;
-  height: auto;
-  min-height: 95px;
-  padding: 16px 20px;
-  border: 1px solid var(--oc-line);
-  border-radius: 10px;
-  background: var(--oc-white);
+  width: 100%;
+  padding: 13px 18px 12px;
+  border: 1px solid var(--oc-black);
+  border-inline-start: 5px solid var(--oc-orange);
+  border-radius: 8px;
+  background: var(--oc-black);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
-  text-align: right;
-  overflow: hidden;
+  text-align: left;
 }
 
-.ocPriceBox span {
+.ocPriceBox > span {
   display: block;
-  color: var(--oc-black);
-  font-size: clamp(1rem, 1.6vw, 1.35rem);
+  color: var(--oc-white);
+  font-size: 15px;
   font-weight: 950;
   line-height: 1;
   text-transform: uppercase;
@@ -171,26 +167,42 @@
 
 .ocPriceBox strong {
   display: block;
-  margin: 10px 0 8px;
-  color: var(--oc-orange);
-  font-size: clamp(28px, 4.5vw, 46px);
-  font-weight: 900;
+  margin: 7px 0 4px;
+  color: #ffac40;
+  font-size: clamp(34px, 7.3vw, 68px);
+  font-weight: 950;
   line-height: 1;
   letter-spacing: -0.02em;
   white-space: nowrap;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: clip;
 }
+
+.ocPriceBox[data-price-available="false"] strong { font-size: 28px; }
+.ocPriceBox .ocCurrency { font-size: .56em; letter-spacing: 0; }
 
 .ocPriceBox small {
   display: block;
-  color: var(--oc-black);
-  font-size: clamp(1rem, 1.8vw, 1.25rem);
-  font-weight: 950;
+  color: var(--oc-white);
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
 }
+
+.ocFinanceOffer {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  padding: 8px 14px;
+  background: #ffc470;
+  border: 1px solid #c6750c;
+  border-radius: 7px;
+  color: #41260b;
+  text-align: left;
+}
+
+.ocFinanceOffer span { font-size: 15px; font-weight: 750; }
+.ocFinanceOffer strong { color: #321b04; font-size: clamp(23px, 4vw, 35px); line-height: 1; }
 
 .ocMetricsBar {
   display: flex;
@@ -240,7 +252,7 @@
   display: block;
   margin-top: 0;
   color: var(--oc-black);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 950;
   line-height: 1.1;
   white-space: normal;
@@ -322,7 +334,8 @@
 
 .ocDataTableLarge .ocDataRow span,
 .ocDataTableLarge .ocDataRow strong {
-  font-size: 15px;
+  padding-block: 6px;
+  font-size: 16px;
 }
 
 .ocThreeColumns {
@@ -334,6 +347,8 @@
   border-top: 1px solid var(--oc-line);
   background: var(--oc-white);
 }
+
+.ocThreeColumns:not(:has(> .ocSalesPanel)) { grid-template-columns: minmax(0, 1fr); }
 
 .ocPanel {
   min-width: 0;
@@ -399,8 +414,35 @@
 }
 
 .ocThreeColumns > .ocPanel:first-child .ocBulletList {
-  columns: 2;
-  column-gap: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 20px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 14px;
+}
+
+.ocThreeColumns > .ocPanel:first-child .ocBulletList li {
+  margin: 0;
+  padding: 4px 0 5px 13px;
+  border-bottom: 1px solid var(--oc-soft-line);
+  position: relative;
+}
+
+.ocThreeColumns > .ocPanel:first-child .ocBulletList li::before {
+  content: "";
+  position: absolute;
+  inset: .82em auto auto 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--oc-orange);
+}
+
+.ocThreeColumns > .ocPanel:first-child .ocBulletList:has(li:nth-child(9)) {
+  flex: 1;
+  align-content: space-between;
 }
 
 .ocCheckList {
@@ -445,13 +487,11 @@
   margin: 0 48px;
   background: var(--oc-soft-bg);
   display: grid;
-  grid-template-columns: repeat(var(--oc-benefit-columns, 3), 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
 }
 
-.ocBenefitStrip[data-financing="false"] {
-  --oc-benefit-columns: 2;
-}
+.ocBenefitStrip:has(> div:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .ocBenefitStrip > div {
   min-height: 44px;
@@ -532,161 +572,4 @@
   color: var(--oc-muted) !important;
   font-size: 13px;
   font-weight: 750;
-}
-
-@media (max-width: 900px) {
-  .opportunityClassicCard {
-    min-height: auto;
-    grid-template-rows: auto;
-  }
-
-  .ocHeader,
-  .ocHero,
-  .ocThreeColumns,
-  .ocFooter {
-    grid-template-columns: 1fr;
-  }
-
-  .ocHeaderQuality {
-    height: auto;
-    padding: 22px 48px;
-    border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.45);
-  }
-
-  .ocHeroPrice {
-    margin-top: 22px;
-    margin-left: 0;
-    align-items: flex-start;
-  }
-
-  .ocPriceBox {
-    width: min(100%, 420px);
-    min-width: 0;
-    align-items: flex-start;
-    text-align: left;
-  }
-
-  .ocBenefitStrip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ocMetricsBar {
-    align-items: stretch;
-  }
-
-  .ocMetric {
-    flex-basis: 180px;
-  }
-
-  .ocInfoPanel {
-    padding-left: 48px;
-    padding-right: 48px;
-  }
-
-  .ocPanel + .ocPanel {
-    padding: 24px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--oc-line);
-  }
-
-  .ocThreeColumns > .ocPanel:first-child .ocBulletList {
-    columns: 1;
-  }
-
-  .ocFooterContact {
-    text-align: left;
-  }
-}
-
-@media (max-width: 600px) {
-  .opportunityClassicCard {
-    aspect-ratio: auto;
-  }
-
-  .ocLogoBlock,
-  .ocHeaderQuality,
-  .ocHero,
-  .ocInfoPanel,
-  .ocThreeColumns,
-  .ocFooter {
-    padding-left: 22px;
-    padding-right: 22px;
-  }
-
-  .ocHeroIntro h1 {
-    font-size: 36px;
-  }
-
-  .ocPriceBox strong {
-    font-size: clamp(2rem, 10vw, 2.75rem);
-    white-space: nowrap;
-  }
-
-  .ocBenefitStrip {
-    grid-template-columns: 1fr;
-    margin-left: 22px;
-    margin-right: 22px;
-  }
-
-  .ocMetricsBar {
-    margin-left: 22px;
-    margin-right: 22px;
-  }
-
-  .ocMetric {
-    flex-basis: 100%;
-    border-right: 0;
-    border-bottom: 1px solid var(--oc-soft-line);
-  }
-
-  .ocDataTable,
-  .ocDataRow,
-  .ocDataRow span,
-  .ocDataRow strong {
-    display: block;
-    width: 100%;
-  }
-
-  .ocDataRow span {
-    padding-bottom: 2px;
-  }
-
-  .ocDataRow strong {
-    padding-top: 0;
-  }
-}
-
-@media print {
-  @page {
-    size: A4;
-    margin: 0;
-  }
-
-  body {
-    background: white !important;
-  }
-
-  body * {
-    visibility: hidden !important;
-  }
-
-  .opportunityClassicCard,
-  .opportunityClassicCard * {
-    visibility: visible !important;
-  }
-
-  .opportunityClassicCard {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 210mm !important;
-    height: 297mm !important;
-    min-height: 297mm !important;
-    aspect-ratio: auto !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
 }

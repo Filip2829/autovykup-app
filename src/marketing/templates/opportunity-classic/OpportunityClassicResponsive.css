@@ -1,0 +1,125 @@
+@media screen and (max-width: 900px) {
+  .opportunityClassicCard {
+    min-height: auto;
+    grid-template-rows: auto;
+  }
+
+  .ocHeader,
+  .ocHero,
+  .ocThreeColumns,
+  .ocFooter {
+    grid-template-columns: 1fr;
+  }
+
+  .ocHeaderQuality {
+    height: auto;
+    padding: 22px 48px;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.45);
+  }
+
+  .ocHeroPrice {
+    margin-top: 22px;
+    margin-left: 0;
+    align-items: flex-start;
+  }
+
+  .ocPriceBox,
+  .ocFinanceOffer {
+    width: min(100%, 420px);
+    min-width: 0;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .ocBenefitStrip,
+  .ocBenefitStrip:has(> div:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ocMetricsBar {
+    align-items: stretch;
+  }
+
+  .ocMetric {
+    flex-basis: 180px;
+  }
+
+  .ocInfoPanel {
+    padding-left: 48px;
+    padding-right: 48px;
+  }
+
+  .ocPanel + .ocPanel {
+    padding: 24px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--oc-line);
+  }
+
+  .ocFooterContact {
+    text-align: left;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  .opportunityClassicCard {
+    aspect-ratio: auto;
+  }
+
+  .ocLogoBlock,
+  .ocHeaderQuality,
+  .ocHero,
+  .ocInfoPanel,
+  .ocThreeColumns,
+  .ocFooter {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+
+  .ocHeroIntro h1 {
+    font-size: 36px;
+  }
+
+  .ocPriceBox strong {
+    font-size: clamp(2rem, 10vw, 2.75rem);
+    white-space: nowrap;
+  }
+
+  .ocThreeColumns > .ocPanel:first-child .ocBulletList {
+    grid-template-columns: 1fr;
+  }
+
+  .ocBenefitStrip,
+  .ocBenefitStrip:has(> div:nth-child(3)) {
+    grid-template-columns: 1fr;
+    margin-left: 22px;
+    margin-right: 22px;
+  }
+
+  .ocMetricsBar {
+    margin-left: 22px;
+    margin-right: 22px;
+  }
+
+  .ocMetric {
+    flex-basis: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--oc-soft-line);
+  }
+
+  .ocDataTable,
+  .ocDataRow,
+  .ocDataRow span,
+  .ocDataRow strong {
+    display: block;
+    width: 100%;
+  }
+
+  .ocDataRow span {
+    padding-bottom: 2px;
+  }
+
+  .ocDataRow strong {
+    padding-top: 0;
+  }
+}

@@ -15,4 +15,11 @@
 .managerValuationControl .managerValuationButton{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:42px;min-height:42px;padding:8px;color:#a7f3d0;border-color:#39846b}
 .managerValuationEntry{padding:14px 0;border-top:1px solid #334155}
 .managerValuationEntry time{color:#cbd5e1;font-size:.875rem}
+.managerInboxBell{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:42px;padding-inline:10px}
+.managerInboxBell .matchCountBadge{margin-left:0}
+.managerInboxToast{position:fixed;z-index:20;inset:auto 16px 16px auto;width:min(440px,calc(100% - 32px));margin:0;background:#172b4e;box-shadow:0 12px 30px #03071288}
+.managerInboxList{display:grid;gap:8px;list-style:none;padding:0;max-height:58vh;overflow:auto}
+.managerInboxRow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px;border:1px solid #475569;border-radius:8px;background:#1e293b;text-align:left;color:#e2e8f0}
+.managerInboxRow small{display:block;color:#cbd5e1}
+.managerInboxRow:hover,.managerInboxRow:focus-visible{background:#334155}
 @media(max-width:650px){.offerManagerPrices{grid-template-columns:1fr}}

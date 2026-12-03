@@ -1,5 +1,6 @@
 import { companyProfile } from "../../config/companyProfile.js";
 import "./OpportunityClassic.css";
+import "./OpportunityClassicResponsive.css";
 
 const fallbackText = "Neuvedeno";
 
@@ -40,17 +41,13 @@ function formatPriceAmount(amount) {
 
 function getPriceParts(price) {
   const normalizedPrice = String(price || "").trim();
+  if (!isVisibleValue(normalizedPrice)) return { amount: fallbackText, suffix: "" };
   const match = normalizedPrice.match(/^(.+?)\s*(Kč)?$/i);
 
   return {
     amount: formatPriceAmount(match?.[1] || normalizedPrice),
     suffix: match?.[2] || (normalizedPrice ? "Kč" : ""),
   };
-}
-
-function addUnique(items, value) {
-  if (!isVisibleValue(value)) return items;
-  return items.includes(value) ? items : [...items, value];
 }
 
 function MetricItem({ label, value }) {
@@ -85,7 +82,7 @@ function DataTable({ rows, large = false, showEmpty = true, limit = null }) {
   );
 }
 
-function BulletList({ items, limit = 10, check = false }) {
+function BulletList({ items = [], limit = items.length, check = false }) {
   const visibleItems = getShortItems(items, limit);
 
   if (visibleItems.length === 0) {
@@ -114,13 +111,7 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
   const { salesperson } = companyProfile;
   const price = getPriceParts(vehicle.price);
   const canFinance = vehicle.financing?.status === "eligible";
-  const whyBuyItems = [
-    "Pravidelný servis",
-    "Známé vady uvedeny transparentně",
-    "CEBIA / ověřená historie",
-    ...getShortItems(vehicle.guarantees, 5),
-    "Autorizovaný prodej ojetých vozů",
-  ].reduce(addUnique, []).slice(0, 5);
+  const whyBuyItems = getShortItems(vehicle.guarantees, 5);
 
   const basicRows = [
     { label: "Počet dveří / míst", value: vehicle.technical.doors },
@@ -133,9 +124,10 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
     { label: "Pohon", value: vehicle.technical.drive },
     { label: "Barva", value: vehicle.technical.color },
     { label: "Původ", value: vehicle.specs.origin },
+    { label: "Počet majitelů", value: vehicle.specs.ownersCount },
     { label: "Servisní historie", value: vehicle.specs.serviceHistory },
     { label: "STK", value: vehicle.technical.stk },
-    { label: "Emisní norma", value: vehicle.technical.emissions },
+    { label: "Výbava", value: vehicle.technical.equipmentLevel },
   ];
 
   return (
@@ -163,13 +155,24 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
         </div>
 
         <div className="ocHeroPrice">
-          <div className="ocPriceBox">
+          <div className="ocPriceBox" data-price-available={Boolean(price.suffix)}>
             <span>PRODEJNÍ CENA</span>
             <strong>
-              {price.amount} {price.suffix}
+              {price.amount}{price.suffix && <span className="ocCurrency"> {price.suffix}</span>}
             </strong>
-            <small>vč. DPH</small>
+            {(price.suffix || vehicle.vatDeductible) && (
+              <small>
+                {price.suffix && "vč. DPH"}
+                {vehicle.vatDeductible && <b>{price.suffix && " · "}Možnost odpočtu DPH</b>}
+              </small>
+            )}
           </div>
+          {canFinance && (
+            <div className="ocFinanceOffer">
+              <strong>Sleva {vehicle.financing.discountLabel}</strong>
+              <span>při využití financování</span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -194,30 +197,30 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
       <section className="ocThreeColumns">
         <div className="ocPanel">
           <SectionTitle icon="☆">Hlavní výbava</SectionTitle>
-          <BulletList items={vehicle.equipment} limit={12} />
+          <BulletList items={vehicle.equipment} />
         </div>
 
-        <div className="ocPanel ocSalesPanel">
+        {whyBuyItems.length > 0 && <div className="ocPanel ocSalesPanel">
           <SectionTitle icon="✓">Proč koupit tento vůz</SectionTitle>
-          <BulletList items={whyBuyItems} limit={5} check />
-        </div>
+          <BulletList items={whyBuyItems} check />
+        </div>}
       </section>
 
-      <section className="ocBenefitStrip" data-financing={canFinance}>
-        <div>
+      <section className="ocBenefitStrip">
+        {vehicle.verifiedCebia && <div>
           <span>CEBIA</span>
           <strong>Prověřeno CEBIA</strong>
-          <p>Garantujeme původ a historii vozu</p>
-        </div>
-        {canFinance && <div>
-          <span>%</span>
-          <strong>Financování</strong>
-          <p>Sleva {vehicle.financing.discountLabel} při využití financování</p>
+          <p>Historie vozu v podkladech</p>
         </div>}
         <div>
           <span>↔</span>
           <strong>Výkup vozů</strong>
           <p>Rychle a férově</p>
+        </div>
+        <div>
+          <span>✓</span>
+          <strong>Férový přístup</strong>
+          <p>Jednáme na rovinu</p>
         </div>
       </section>
 
@@ -228,7 +231,7 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
         </div>
         <div className="ocFooterAddress">
           <strong>{companyProfile.company}</strong>
-          <p>{vehicle.contact?.address || "Sedláčkova 10, 628 00 Brno - Líšeň"}</p>
+          <p>{vehicle.contact?.address || companyProfile.address}</p>
         </div>
         <div className="ocFooterContact">
           <strong>{salesperson.phone || "+420 777 123 456"}</strong>

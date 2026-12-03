@@ -9,7 +9,7 @@ const listingNumber = new Intl.NumberFormat("cs-CZ");
 const pragueDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" });
 const text = (value) => String(value ?? "").trim();
 
-function registrationDate(value) {
+export function normalizeCalendarDate(value) {
   const raw = text(value);
   const czech = raw.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/);
   const date = czech ? `${czech[3]}-${czech[2].padStart(2, "0")}-${czech[1].padStart(2, "0")}` : raw;
@@ -29,7 +29,7 @@ export function getListingFinancing(technical, today = pragueDate.format(new Dat
   const cutoffYear = year - financingAgeLimit;
   const cutoffDay = Math.min(day, new Date(Date.UTC(cutoffYear, month, 0)).getUTCDate());
   const cutoff = `${cutoffYear}-${String(month).padStart(2, "0")}-${String(cutoffDay).padStart(2, "0")}`;
-  const date = registrationDate(technical.firstRegistration);
+  const date = normalizeCalendarDate(technical.firstRegistration);
   const recordedYear = [technical.firstRegistration, technical.productionYear, technical.year]
     .map(text).filter((value) => /^\d{4}$/.test(value)).map(Number).find((value) => value >= 1886);
   const mileage = listingMileage(technical.mileage);

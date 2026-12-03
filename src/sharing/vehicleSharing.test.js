@@ -117,7 +117,7 @@ function database() {
           if (mode === 'update') rows.forEach(row => Object.assign(row, structuredClone(payload)));
           if (selection !== '*') rows = rows.map(row => Object.fromEntries(selection.split(',').map(column => {
             const [label, path = label] = column.split(':');
-            return [label, path.split('->').reduce((value, key) => value?.[key], row) ?? null];
+            return [label, path.split('->').reduce((value, key) => value?.[key.replace(/^>/, '')], row) ?? null];
           })));
           return { data: structuredClone(single ? rows[0] || null : rows), error: null };
         }).then(resolve,reject); },
@@ -168,6 +168,38 @@ test('registry lists only submitted manager replies for requested cars and their
   assert.deepEqual(result.data.submissions, ['direct', 'converted'].map(id => ({ id, carId: '7', submission })));
   assert.equal((await call(handler, body, false)).status, 401);
   assert.equal((await call(handler, { ...body, carIds: ['1,2'] })).status, 400);
+  db.allowed = false;
+  assert.equal((await call(handler, body)).status, 403);
+});
+
+test('manager inbox includes unconverted requests, excludes drafts and test requests and requires staff', async () => {
+  const db = database();
+  const handler = createSharingHandler({ db, projectUrl: project });
+  const submission = { prices: { buyMin: 110000 }, note: 'Prověřit brzdy', submittedAt: '2026-12-03T11:00:00Z' };
+  const payload = { vehicle: { name: 'Renault Clio', vin: 'PRIVATE' }, managerResponse: { submission } };
+  db.tables.valuation_requests.push(
+    { id: requestId, number: 'ON-7', converted_car_id: null, is_test: false, status: 'new' },
+    { id: 'testing', is_test: true, status: 'new' },
+    { id: 'draft-request', is_test: false, status: 'draft' },
+  );
+  db.tables.vehicle_share_links.push(
+    { id: 'direct', car_id: 7, created_by: 'staff', audience: 'manager', payload },
+    { id: 'request', request_id: requestId, created_by: 'staff', audience: 'manager', payload },
+    { id: 'testing', request_id: 'testing', created_by: 'staff', audience: 'manager', payload },
+    { id: 'draft-request', request_id: 'draft-request', created_by: 'staff', audience: 'manager', payload },
+    { id: 'draft-note', car_id: 7, created_by: 'staff', audience: 'manager', payload: { managerResponse: { prices: {} } } },
+    { id: 'other-audience', car_id: 7, created_by: 'staff', audience: 'buyer', payload },
+    { id: 'other-seller', car_id: 7, created_by: 'colleague', audience: 'manager', payload },
+  );
+  const body = { action: 'list-manager-inbox' };
+  const result = await call(handler, body);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.submissions, [
+    { id: 'direct', carId: '7', requestId: null, requestNumber: null, vehicleName: 'Renault Clio', submission },
+    { id: 'request', carId: null, requestId, requestNumber: 'ON-7', vehicleName: 'Renault Clio', submission },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result.data), /PRIVATE/);
+  assert.equal((await call(handler, body, false)).status, 401);
   db.allowed = false;
   assert.equal((await call(handler, body)).status, 403);
 });

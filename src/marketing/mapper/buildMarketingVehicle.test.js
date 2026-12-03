@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { buildMarketingVehicle } from "./buildMarketingVehicle.js";
+import { equipmentItems } from "../../utils/vehicleEquipment.js";
 
 const fallbackText = "Neuvedeno";
 
@@ -85,10 +86,8 @@ describe("buildMarketingVehicle – základní marketingový model", () => {
     ]);
     assert.equal(vehicle.condition, "Dobrý stav");
     assert.deepEqual(vehicle.guarantees, [
-      "Pravidelný servis",
-      "Známé vady uvedeny transparentně",
-      "CEBIA / ověřená historie",
-      "Stav vozu prověřen",
+      "Doložená servisní historie",
+      "Mechanická prohlídka a diagnostika",
     ]);
     assert.equal(vehicle.readiness.percent, 100);
     assert.deepEqual(vehicle.readiness.missing, []);
@@ -108,9 +107,9 @@ describe("buildMarketingVehicle – základní marketingový model", () => {
     assert.equal(vehicle.technical.engine, fallbackText);
     assert.deepEqual(vehicle.equipment, []);
     assert.equal(vehicle.condition, fallbackText);
-    assert.deepEqual(vehicle.guarantees, ["Ověřená historie vozu"]);
-    assert.equal(vehicle.readiness.percent, 10);
-    assert.equal(vehicle.readiness.missing.length, 9);
+    assert.deepEqual(vehicle.guarantees, []);
+    assert.equal(vehicle.readiness.percent, 0);
+    assert.equal(vehicle.readiness.missing.length, 10);
   });
 
   test("zachovává současné chování pro ne-normalizovaný snake_case záznam", () => {
@@ -316,7 +315,7 @@ describe("buildMarketingVehicle – title, subtitle a cena", () => {
 });
 
 describe("buildMarketingVehicle – výbava a fotografie", () => {
-  test("zachovává marketingové priority, Boolean interpretaci a limit 10", () => {
+  test("zachovává marketingové priority a doplní další dostupnou výbavu", () => {
     const vehicle = buildMarketingVehicle({
       equipment: {
         "Zadní extra": true,
@@ -347,8 +346,15 @@ describe("buildMarketingVehicle – výbava a fotografie", () => {
       "Adaptivní tempomat",
       "LED světlomety",
       "Matrix LED",
+      "Bluetooth",
     ]);
-    assert.equal(vehicle.equipment.length, 10);
+  });
+
+  test("u delšího seznamu omezí hlavní výbavu na osmnáct položek", () => {
+    const equipment = Object.fromEntries(equipmentItems.slice(0, 20).map(label => [label, true]));
+    const vehicle = buildMarketingVehicle({ equipment: { ...equipment, Navigace: true } });
+    assert.equal(vehicle.equipment.length, 18);
+    assert.equal(vehicle.equipment[0], "Navigace");
   });
 
   test("case varianty názvu výbavy se deduplikují", () => {
@@ -370,10 +376,10 @@ describe("buildMarketingVehicle – výbava a fotografie", () => {
 
     assert.equal(withPhoto.heroImage, "first.jpg");
     assert.equal(readinessCheck(withPhoto, "heroImage").done, true);
-    assert.equal(withPhoto.readiness.percent, 20);
+    assert.equal(withPhoto.readiness.percent, 10);
     assert.equal(withoutPhoto.heroImage, "");
     assert.equal(readinessCheck(withoutPhoto, "heroImage").done, false);
-    assert.equal(withoutPhoto.readiness.percent, 10);
+    assert.equal(withoutPhoto.readiness.percent, 0);
   });
 });
 
@@ -408,15 +414,13 @@ describe("buildMarketingVehicle – stav, CEBIA a servis", () => {
     assert.equal(buildMarketingVehicle({}).condition, fallbackText);
   });
 
-  test("historický CEBIA checklist přidává CEBIA garanci", () => {
+  test("společný checklist CEBIA a CarVertical sám nepotvrzuje CEBIA", () => {
     const vehicle = buildMarketingVehicle({
       checklist: { "Kontrola CEBIA / CarVertical": true },
     });
 
-    assert.deepEqual(vehicle.guarantees, [
-      "Ověřená historie vozu",
-      "CEBIA / ověřená historie",
-    ]);
+    assert.deepEqual(vehicle.guarantees, []);
+    assert.equal(vehicle.verifiedCebia, false);
   });
 
   test("AI CEBIA report přidává CEBIA garanci", () => {
@@ -424,19 +428,18 @@ describe("buildMarketingVehicle – stav, CEBIA a servis", () => {
       aiCebiaReport: "Report je dostupný",
     });
 
-    assert.deepEqual(vehicle.guarantees, [
-      "Ověřená historie vozu",
-      "CEBIA / ověřená historie",
-    ]);
+    assert.deepEqual(vehicle.guarantees, ["Prověřeno CEBIA"]);
   });
 
-  test("bez checklistu a AI reportu se CEBIA garance nepřidává", () => {
+  test("nahraný protokol CEBIA potvrzuje CEBIA i bez checklistu", () => {
     const vehicle = buildMarketingVehicle({
       cebiaFiles: ["cebia.pdf"],
       cebiaHistory: { countryOfOrigin: "ČR" },
     });
 
-    assert.deepEqual(vehicle.guarantees, ["Ověřená historie vozu"]);
+    assert.deepEqual(vehicle.guarantees, ["Prověřeno CEBIA"]);
+    assert.equal(buildMarketingVehicle({ id: 7 }, { documents: [{ car_id: 7, category: "CEBIA" }] }).verifiedCebia, true);
+    assert.equal(buildMarketingVehicle({ id: 8 }, { documents: [{ car_id: 7, category: "CEBIA" }] }).verifiedCebia, false);
   });
 
   test("servisní checklist má přednost a vytváří doloženou historii", () => {
@@ -445,8 +448,8 @@ describe("buildMarketingVehicle – stav, CEBIA a servis", () => {
     });
 
     assert.equal(vehicle.specs.serviceHistory, "Doložená");
-    assert.ok(vehicle.guarantees.includes("Pravidelný servis"));
-    assert.ok(vehicle.highlights.includes("Pravidelný servis"));
+    assert.deepEqual(vehicle.guarantees, ["Doložená servisní historie"]);
+    assert.ok(vehicle.highlights.includes("Doložená servisní historie"));
   });
 
   test("text o servisu v highlights vytváří hodnotu Uvedena", () => {
@@ -455,7 +458,13 @@ describe("buildMarketingVehicle – stav, CEBIA a servis", () => {
     });
 
     assert.equal(vehicle.specs.serviceHistory, "Uvedena");
-    assert.ok(vehicle.guarantees.includes("Pravidelný servis"));
+    assert.deepEqual(vehicle.guarantees, []);
+    assert.ok(buildMarketingVehicle({
+      advertisingData: { highlights: "Pravidelný servis" },
+    }).guarantees.includes("Pravidelný servis"));
+    assert.doesNotMatch(buildMarketingVehicle({
+      notes: ["Pravidelný servis nelze ověřit"],
+    }).guarantees.join(" "), /Pravidelný servis/i);
   });
 
   test("bez servisních zdrojů vrací servisní fallback", () => {
@@ -479,29 +488,24 @@ describe("buildMarketingVehicle – stav, CEBIA a servis", () => {
   });
 
   test("současné garance rozlišují servis, stav, CEBIA a prázdná data", () => {
-    assert.deepEqual(buildMarketingVehicle({}).guarantees, [
-      "Ověřená historie vozu",
-    ]);
+    assert.deepEqual(buildMarketingVehicle({}).guarantees, []);
     assert.deepEqual(
       buildMarketingVehicle({
         checklist: { "Servisní historie": true },
       }).guarantees,
-      ["Pravidelný servis", "Ověřená historie vozu"]
+      ["Doložená servisní historie"]
     );
     assert.deepEqual(
       buildMarketingVehicle({
         damageReport: { overallCondition: "Známý stav" },
       }).guarantees,
-      [
-        "Známé vady uvedeny transparentně",
-        "Stav vozu prověřen",
-      ]
+      []
     );
     assert.deepEqual(
       buildMarketingVehicle({
         advertisingData: { highlights: "první majitel" },
       }).guarantees,
-      ["Ověřená historie vozu"]
+      []
     );
   });
 });
@@ -559,11 +563,11 @@ describe("buildMarketingVehicle – readiness", () => {
     assert.deepEqual(vehicle.readiness.missing, ["Stav / poškození"]);
   });
 
-  test("minimální záznam má stabilní readiness 10 %", () => {
+  test("prázdný záznam nemá splněná kritéria", () => {
     const vehicle = buildMarketingVehicle({});
 
-    assert.equal(vehicle.readiness.percent, 10);
-    assert.equal(readinessCheck(vehicle, "guarantees").done, true);
+    assert.equal(vehicle.readiness.percent, 0);
+    assert.equal(readinessCheck(vehicle, "guarantees").done, false);
     assert.deepEqual(vehicle.readiness.missing, [
       "Hlavní fotografie",
       "Cena",
@@ -571,9 +575,39 @@ describe("buildMarketingVehicle – readiness", () => {
       "Rok výroby",
       "Motor / palivo / převodovka",
       "Výbava",
+      "Hlavní argumenty",
       "Stav / poškození",
       "Servisní historie",
       "Původ vozu",
     ]);
   });
+});
+
+test("cedule formátuje STK a pohon a uvádí evidovaný stupeň výbavy a počet majitelů", () => {
+  const vehicle = buildMarketingVehicle({
+    technicalParams: { stkValidUntil: "2027-02-01", drive: "4 × 2", equipmentLevel: "Intens", ownersCount: 2 },
+    cebiaHistory: { owners: "4" },
+  });
+  assert.equal(vehicle.technical.stk, "01.02.2027");
+  assert.equal(vehicle.technical.drive, "Přední");
+  assert.equal(vehicle.technical.equipmentLevel, "Intens");
+  assert.equal(vehicle.specs.ownersCount, "2");
+  const legacy = buildMarketingVehicle({
+    technicalParams: { stkValidUntil: "1. 2. 2027", drive: "4×4", ownersCount: "Neznámý" },
+    cebiaHistory: { owners: "1" },
+  });
+  assert.equal(legacy.technical.stk, "01.02.2027");
+  assert.equal(legacy.technical.drive, "4x4");
+  assert.equal(legacy.specs.ownersCount, "1");
+  assert.equal(buildMarketingVehicle({ technicalParams: { stkValidUntil: "2027-02-31" } }).technical.stk, fallbackText);
+});
+
+test("odpočet DPH na ceduli používá potvrzenou možnost, nikoli neověřené údaje zákazníka", () => {
+  const vat = technicalParams => buildMarketingVehicle({ technicalParams }).vatDeductible;
+  assert.equal(vat({ vatDeductible: true }), true);
+  assert.equal(vat({ vatDeductible: "yes" }), true);
+  assert.equal(vat({ vatDeductible: "no" }), false);
+  assert.equal(vat({ vatDeductible: "yes", onlineValuation: { vat: "yes" } }), false);
+  assert.equal(vat({ vatDeductible: true, onlineValuation: { vat: "yes" } }), true);
+  assert.equal(vat({}), false);
 });
