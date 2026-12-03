@@ -1,5 +1,12 @@
 import AppSelect from "./ui/AppSelect";
 
+function documentCategory({ category, title }) {
+  if (category && category !== "Jiný dokument") return category;
+  if (/^technický průkaz\b/i.test(title || "")) return "Technický průkaz";
+  if (/^cebia\b/i.test(title || "")) return "CEBIA";
+  return "Jiný dokument";
+}
+
 export default function VehicleChecklist({
   selectedCar,
   updateCar,
@@ -11,7 +18,6 @@ export default function VehicleChecklist({
   openVehicleDocument,
   downloadVehicleDocument,
   deleteVehicleDocument,
-  formatFileSize,
   analyzeVehicleTechnicalData,
   technicalAiLoading,
   moduleContentRef,
@@ -24,7 +30,7 @@ export default function VehicleChecklist({
         {selectedCar.cebiaFiles.map((url, index) => (
           <div key={`cebia-${index}`} className="fileRow">
             <a href={url} target="_blank" rel="noreferrer">
-              CEBIA {index + 1}
+              CEBIA
             </a>
 
             <button
@@ -119,19 +125,7 @@ export default function VehicleChecklist({
       <div className="fileList">
         {vehicleDocuments.map((document) => (
           <div key={document.id} className="fileRow">
-            <div>
-              <strong>{document.title}</strong>
-              <p className="label">{document.category}</p>
-              {document.description && <p>{document.description}</p>}
-              {document.fileName && (
-                <p className="label">
-                  {document.fileName}
-                  {document.fileSize
-                    ? ` · ${formatFileSize(document.fileSize)}`
-                    : ""}
-                </p>
-              )}
-            </div>
+            <strong>{documentCategory(document)}</strong>
 
             <div className="photoActions">
               <button

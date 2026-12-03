@@ -40,6 +40,7 @@ export function readInspectionForm(car = {}) {
     customerPhone: text(contact.phone), customerEmail: text(contact.email),
     ...Object.fromEntries(priceFields.map(([key, , dbKey]) => [key, text(car[dbKey])])),
     preparationCosts: text(car.damage_report?.repairCostEstimate),
+    damageNote: text(car.damage_report?.note),
     technicalProblem: text(technical.mobileInspection?.technicalProblem?.note),
     valuationDate: text(car.valuation_date) || pragueDate(),
   };
@@ -128,7 +129,11 @@ export function buildFormPatch(car, changes, baseline) {
         };
       }
     }
-    else if (key === "preparationCosts") patch.damage_report = { ...car.damage_report, repairCostEstimate: nullableNumber(value) };
+    else if (key === "preparationCosts" || key === "damageNote") {
+      patch.damage_report ||= { ...car.damage_report };
+      if (key === "preparationCosts") patch.damage_report.repairCostEstimate = nullableNumber(value);
+      else patch.damage_report.note = text(value);
+    }
     else if (priceFields.some(([field]) => field === key)) {
       patch[priceFields.find(([field]) => field === key)[2]] = nullableNumber(value);
     } else if (["customerName", "customerPhone", "customerEmail"].includes(key)) {
@@ -172,7 +177,7 @@ export function buildMarketPayload(car) {
       powerKw: Number(f.powerKw) || null, fuel: f.fuel, transmission: f.transmission, drive: f.drive,
       bodyType: f.bodyType, seats: Number(f.seats) || null, origin: text(car.cebia_history?.origin), ownersCount: text(car.technical_params?.ownersCount),
       equipment: Object.entries(car.equipment || {}).filter(([, active]) => active === true).map(([key]) => key).slice(0, 20),
-      conditionSummary: [car.damage_report?.overallCondition, ...damageAreas.map(([key]) => car.damage_report?.[key])].filter(Boolean).join("; ").slice(0, 300),
+      conditionSummary: [f.damageNote, car.damage_report?.overallCondition, ...damageAreas.map(([key]) => car.damage_report?.[key])].filter(Boolean).join("; ").slice(0, 300),
     },
     preparationCosts: Number(f.preparationCosts) || 0,
   };

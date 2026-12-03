@@ -40,7 +40,6 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const [equipmentChanges, setEquipmentChanges] = useState(() => initial?.carId ? initial.equipmentChanges || {} : {});
   const [note, setNote] = useState(() => initial?.note || '');
   const [noteKey, setNoteKey] = useState(() => initial?.noteKey || crypto.randomUUID());
-  const [damageDescription, setDamageDescription] = useState(() => initial?.damageDescription || '');
   const [records, setRecords] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [uploads, setUploads] = useState([]);
@@ -85,11 +84,11 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     if (loading) return;
     const timer = setTimeout(() => {
       let ok = false;
-      try { ok = writeInspectionDraft(window.localStorage, draftKey, { creationKey, carId: car?.id || null, form, baseline, equipmentChanges, note, noteKey, damageDescription }); } catch { /* Storage may be blocked by the browser. */ }
+      try { ok = writeInspectionDraft(window.localStorage, draftKey, { creationKey, carId: car?.id || null, form, baseline, equipmentChanges, note, noteKey }); } catch { /* Storage may be blocked by the browser. */ }
       setDraftWarning(!ok);
     }, 150);
     return () => clearTimeout(timer);
-  }, [draftKey, creationKey, car?.id, form, baseline, equipmentChanges, note, noteKey, damageDescription, loading]);
+  }, [draftKey, creationKey, car?.id, form, baseline, equipmentChanges, note, noteKey, loading]);
   useEffect(() => {
     if (!car?.id) return;
     let active = true;
@@ -151,13 +150,13 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     await run('Otevírám vůz…', async () => {
       const saved = await service.get(id); const fields = readInspectionForm(saved);
       setProblemPreview(null); setProblemError('');
-      setCar(saved); setForm(fields); setBaseline(fields); setUploads([]); setExtraction(null); setDocuments([]); setDamageDescription('');
+      setCar(saved); setForm(fields); setBaseline(fields); setUploads([]); setExtraction(null); setDocuments([]);
       await refreshDocuments(saved.id); setNotice('Karta načtena.');
     });
   }
   function newRecord() {
     if (dirty || note.trim() || pendingFiles) { setError('Nejdřív ulož aktuální údaje, poznámku a fotografie.'); return; }
-    setCar(null); const empty = readInspectionForm(); setForm(empty); setBaseline(empty); setCreationKey(crypto.randomUUID()); setNoteKey(crypto.randomUUID()); setDocuments([]); setUploads([]); setExtraction(null); setDamageDescription(''); setProblemPreview(null); setProblemError(''); setError(''); setNotice('');
+    setCar(null); const empty = readInspectionForm(); setForm(empty); setBaseline(empty); setCreationKey(crypto.randomUUID()); setNoteKey(crypto.randomUUID()); setDocuments([]); setUploads([]); setExtraction(null); setProblemPreview(null); setProblemError(''); setError(''); setNotice('');
   }
   async function saveNote() {
     const submittedNote = note;
@@ -187,7 +186,7 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   }
   function queueFiles(files, kind) {
     if (!files.length) return;
-    const tasks = files.map(file => ({ id: crypto.randomUUID(), name: file.name, file, kind, description: kind === 'damage' ? damageDescription : '', state: 'waiting' }));
+    const tasks = files.map(file => ({ id: crypto.randomUUID(), name: file.name, file, kind, description: kind === 'damage' ? form.damageNote : '', state: 'waiting' }));
     setUploads(current => [...current, ...tasks]); uploadFiles(tasks);
   }
   async function extract() {
@@ -267,9 +266,9 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     </section>
     <fieldset disabled={busy || !car?.id || loading} className="miCard">
       <div className="miSectionTitle"><b>6</b><div><h2>Poškození</h2></div></div>
-      <label>Popis k fotografii (volitelné)<textarea value={damageDescription} onChange={e => setDamageDescription(e.target.value)} placeholder="Např. škrábanec na levých zadních dveřích" /></label>
+      <label>Popis poškození<textarea value={form.damageNote} onChange={e => edit('damageNote', e.target.value)} placeholder="Např. škrábanec na levých zadních dveřích" /></label>
       <PhotoInput title="poškození" kind="damage" disabled={busy || !car?.id} onFiles={queueFiles} />
-      <DamagePhotoGallery photos={car?.damage_report?.inspectionPhotos} gallery={car?.photos}>
+      <DamagePhotoGallery photos={car?.damage_report?.inspectionPhotos} gallery={car?.photos} vehicleId={car?.id}>
         {uploads.filter(item => item.kind === 'damage' && item.file).map(item =>
           <PendingDamagePhoto key={item.id} file={item.prepared || item.file} state={item.state} />
         )}

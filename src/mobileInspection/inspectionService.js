@@ -133,7 +133,7 @@ export function createInspectionService({ client, username, now = () => new Date
           const previous = text(report[reportKey]);
           changes.damage_report = {
             ...report,
-            ...(caption && !previous.split("\n").includes(caption)
+            ...(caption && caption !== text(report.note) && !previous.split("\n").includes(caption)
               ? { [reportKey]: [previous, caption].filter(Boolean).join("\n") }
               : {}),
             inspectionPhotos: [...(report.inspectionPhotos || []), { id: attachmentId, url, description: caption, ...(area ? { area } : {}), createdAt: now(), createdBy: username }],

@@ -2,15 +2,12 @@ import "./VehicleDetail.css";
 
 const sections = [
   ["customer", "Zákazník"],
-  ["notes", "Poznámky"],
-  ["checklist", "Dokumenty a CEBIA"],
+  ["checklist", "Administrativa"],
   ["photos", "Fotografie"],
   ["technical", "Technické parametry"],
   ["equipment", "Výbava"],
   ["damage", "Poškození a závady"],
   ["valuation", "Nacenění"],
-  ["valuationSummary", "Souhrn"],
-  ["aiAssistant", "AI asistent"],
 ];
 
 const stockSections = [
@@ -19,8 +16,12 @@ const stockSections = [
   ["advertising", "Inzerce"],
 ];
 
-export default function VehicleModuleNavigation({ isStockDetail }) {
-  const links = isStockDetail ? [...sections, ...stockSections] : sections;
+export default function VehicleModuleNavigation({ isStockDetail, showPriceRecommendation }) {
+  const links = [
+    ...sections,
+    ...(showPriceRecommendation ? [["aiAssistant", "AI nacenění"]] : []),
+    ...(isStockDetail ? stockSections : []),
+  ];
 
   return (
     <nav className="vehicleDetailNavigation" aria-label="Sekce karty vozu">

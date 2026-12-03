@@ -18,7 +18,6 @@ import VehicleTechnical from "./components/VehicleTechnical";
 import VehiclePricing from "./components/VehiclePricing";
 import VehicleChecklist from "./components/VehicleChecklist";
 import VehiclePhotos from "./components/VehiclePhotos";
-import VehicleNotes from "./components/VehicleNotes";
 import VehicleEquipment from "./components/VehicleEquipment.jsx";
 import { equipmentItems, normalizeEquipment } from "./utils/vehicleEquipment.js";
 import VehicleHeader from "./components/VehicleHeader";
@@ -46,8 +45,8 @@ import VehicleInterestedCustomers from "./components/VehicleInterestedCustomers.
 import VehicleModuleNavigation from "./components/VehicleModuleNavigation.jsx";
 import ManagerValuationButton from "./sharing/ManagerValuationButton.jsx";
 import useManagerValuations from "./sharing/useManagerValuations.js";
-import VehicleValuationSummary from "./components/VehicleValuationSummary.jsx";
 import VehicleAiAssistant from "./components/ai/VehicleAiAssistant.jsx";
+import { getAvailableAiModules } from "./ai/aiModuleRegistry.js";
 import TireInventory from "./components/tires/TireInventory.jsx";
 import AuctionRadar from "./components/auction/AuctionRadar.jsx";
 import ValuationInbox, { ValuationMenuCard } from "./onlineValuation/ValuationInbox.jsx";
@@ -114,7 +113,6 @@ const dealTypeOptions = [
 
 const emptyVehicleDocumentForm = {
   category: "Servisní knížka",
-  title: "",
   description: "",
 };
 
@@ -321,6 +319,7 @@ function normalizePostPurchaseCosts(costs = {}) {
 
 function normalizeDamageReport(report = {}) {
   return {
+    ...report,
     overallCondition: report.overallCondition || "",
     exterior: report.exterior || "",
     interior: report.interior || "",
@@ -514,13 +513,6 @@ function prepareLegacyTechnicalCard(url, index) {
   };
 }
 
-function formatFileSize(size) {
-  const bytes = Number(size) || 0;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} kB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function isChecklistComplete(checklist = {}) {
   return (
     Boolean(checklist["Servisní historie"]) &&
@@ -676,7 +668,6 @@ export default function App() {
   const [appNotification, setAppNotification] = useState(null);
   const [listMode, setListMode] = useState("valuation");
   const marketingCardRef = useRef(null);
-  const [noteText, setNoteText] = useState("");
   const [vehicleDocuments, setVehicleDocuments] = useState([]);
   const [vehicleDocumentsLoading, setVehicleDocumentsLoading] = useState(false);
   const [vehicleDocumentForm, setVehicleDocumentForm] = useState({
@@ -685,7 +676,6 @@ export default function App() {
   const [vehicleDocumentFile, setVehicleDocumentFile] = useState(null);
   const [isVehicleDocumentModalOpen, setIsVehicleDocumentModalOpen] =
     useState(false);
-  const [documentAiLoading, setDocumentAiLoading] = useState(false);
   const [technicalAiLoading, setTechnicalAiLoading] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [fullscreenPhoto, setFullscreenPhoto] = useState(null);
@@ -1093,7 +1083,6 @@ export default function App() {
     setView("detail");
     window.scrollTo(0, 0);
     setEditMode(false);
-    setNoteText("");
     setVehicleDocumentForm({ ...emptyVehicleDocumentForm });
     setVehicleDocumentFile(null);
     setIsVehicleDocumentModalOpen(false);
@@ -1475,7 +1464,7 @@ export default function App() {
       .insert([
         {
           car_id: selectedCar.id,
-          title: vehicleDocumentForm.title.trim() || vehicleDocumentFile.name,
+          title: vehicleDocumentForm.category,
           category: vehicleDocumentForm.category,
           description: vehicleDocumentForm.description.trim() || null,
           file_path: filePath,
@@ -1863,71 +1852,6 @@ export default function App() {
     }
   }
 
-  async function analyzeDocuments() {
-    if (!selectedCar) return;
-
-    if (!selectedCar.cebiaFiles || selectedCar.cebiaFiles.length === 0) {
-      alert("Nejdřív nahraj CEBIA PDF do Administrativy.");
-      return;
-    }
-
-    setDocumentAiLoading(true);
-
-    try {
-      const { data, error } = await supabase.functions.invoke(
-        "analyze-cebia-history",
-        {
-          body: {
-            car: selectedCar,
-            cebiaFiles: selectedCar.cebiaFiles || [],
-          },
-        }
-      );
-
-      if (error) {
-        console.error(error);
-        alert("AI vyhodnocení CEBIA selhalo.");
-        return;
-      }
-
-      const extractedParams = data?.technicalParams || {};
-      const cebiaHistory = data?.cebiaHistory || {};
-      const report = data?.report || "AI CEBIA zpracovala bez textového výstupu.";
-
-      await updateCar({
-        ...selectedCar,
-        technicalParams: {
-          ...selectedCar.technicalParams,
-          ...extractedParams,
-        },
-        cebiaHistory: {
-          ...selectedCar.cebiaHistory,
-          ...cebiaHistory,
-        },
-        aiCebiaReport: report,
-        aiDocumentReport: report,
-      });
-
-      alert("AI vyhodnotila CEBIA. Zkontroluj Historii CEBIA a technické parametry.");
-    } catch (err) {
-      console.error(err);
-      alert("Chyba při AI vyhodnocení CEBIA.");
-    } finally {
-      setDocumentAiLoading(false);
-    }
-  }
-
-  function addNote() {
-    if (!noteText.trim() || !selectedCar) return;
-
-    updateCar({
-      ...selectedCar,
-      notes: [...selectedCar.notes, `${currentUsername}: ${noteText.trim()}`],
-    });
-
-    setNoteText("");
-  }
-
   if (isAuctionRadarPreview) {
     return (
       <div className="app">
@@ -1977,6 +1901,7 @@ export default function App() {
     ? getVehicleLifecycleSection(selectedCar.status)
     : "valuation";
   const isStockDetail = !["valuation", "approved_purchase"].includes(selectedLifecycleSection);
+  const priceModule = getAvailableAiModules(selectedLifecycleSection).find(module => module.id === "price-recommendation");
   const administrationDocuments = [
     ...(selectedCar?.technicalCardPhotos || []).map(prepareLegacyTechnicalCard),
     ...vehicleDocuments,
@@ -2449,7 +2374,7 @@ export default function App() {
             </div>
           )}
 
-          <VehicleModuleNavigation isStockDetail={isStockDetail} />
+          <VehicleModuleNavigation isStockDetail={isStockDetail} showPriceRecommendation={Boolean(priceModule)} />
 
           <div className="vehicleDetailSections">
             <section className="vehicleDetailSection" id="vehicle-customer" tabIndex={-1}>
@@ -2519,17 +2444,6 @@ export default function App() {
               </div>
             </section>
 
-            <section className="vehicleDetailSection" id="vehicle-notes" tabIndex={-1}>
-              <div className="card decision">
-                <VehicleNotes
-                  selectedCar={selectedCar}
-                  noteText={noteText}
-                  setNoteText={setNoteText}
-                  addNote={addNote}
-                />
-              </div>
-            </section>
-
             <section className="vehicleDetailSection" id="vehicle-checklist" tabIndex={-1}>
               <VehicleChecklist
                 selectedCar={selectedCar}
@@ -2542,182 +2456,10 @@ export default function App() {
                 openVehicleDocument={openVehicleDocument}
                 downloadVehicleDocument={downloadVehicleDocument}
                 deleteVehicleDocument={deleteVehicleDocument}
-                formatFileSize={formatFileSize}
                 analyzeVehicleTechnicalData={analyzeVehicleTechnicalData}
                 technicalAiLoading={technicalAiLoading}
               />
             </section>
-
-            <details className="card vehicleCebiaHistory" id="vehicle-cebiaHistory">
-              <summary>Historie CEBIA</summary>
-              <div className="decision">
-                <div className="formGrid">
-                  <div>
-                    <input
-                      placeholder="Počet majitelů"
-                      value={selectedCar.cebiaHistory?.owners || ""}
-                      onChange={(event) =>
-                        updateCar({
-                          ...selectedCar,
-                          cebiaHistory: {
-                            ...selectedCar.cebiaHistory,
-                            owners: event.target.value,
-                          },
-                        })
-                      }
-                    />
-                    <p className="label">Počet majitelů / provozovatelů</p>
-                  </div>
-
-                  <div>
-                    <input
-                      placeholder="Země původu"
-                      value={selectedCar.cebiaHistory?.countryOfOrigin || ""}
-                      onChange={(event) =>
-                        updateCar({
-                          ...selectedCar,
-                          cebiaHistory: {
-                            ...selectedCar.cebiaHistory,
-                            countryOfOrigin: event.target.value,
-                          },
-                        })
-                      }
-                    />
-                    <p className="label">Země původu</p>
-                  </div>
-
-                  <div>
-                    <input
-                      placeholder="Financování / leasing"
-                      value={selectedCar.cebiaHistory?.financing || ""}
-                      onChange={(event) =>
-                        updateCar({
-                          ...selectedCar,
-                          cebiaHistory: {
-                            ...selectedCar.cebiaHistory,
-                            financing: event.target.value,
-                          },
-                        })
-                      }
-                    />
-                    <p className="label">Financování</p>
-                  </div>
-
-                  <div>
-                    <input
-                      placeholder="Taxi / půjčovna"
-                      value={selectedCar.cebiaHistory?.taxiOrRental || ""}
-                      onChange={(event) =>
-                        updateCar({
-                          ...selectedCar,
-                          cebiaHistory: {
-                            ...selectedCar.cebiaHistory,
-                            taxiOrRental: event.target.value,
-                          },
-                        })
-                      }
-                    />
-                    <p className="label">Taxi / půjčovna</p>
-                  </div>
-
-                  <div>
-                    <input
-                      placeholder="Dovoz / import"
-                      value={selectedCar.cebiaHistory?.importInfo || ""}
-                      onChange={(event) =>
-                        updateCar({
-                          ...selectedCar,
-                          cebiaHistory: {
-                            ...selectedCar.cebiaHistory,
-                            importInfo: event.target.value,
-                          },
-                        })
-                      }
-                    />
-                    <p className="label">Import / registrace</p>
-                  </div>
-                </div>
-
-                <h3>Historie škod</h3>
-                <div>
-                  <textarea
-                    placeholder="Škody / pojistné události"
-                    value={selectedCar.cebiaHistory?.damageHistory || ""}
-                    onChange={(event) =>
-                      updateCar({
-                        ...selectedCar,
-                        cebiaHistory: {
-                          ...selectedCar.cebiaHistory,
-                          damageHistory: event.target.value,
-                        },
-                      })
-                    }
-                  />
-                  <p className="label">Historie poškození</p>
-                </div>
-
-                <h3>Historie kilometrů</h3>
-                <div>
-                  <textarea
-                    placeholder="Historie kilometrů"
-                    value={selectedCar.cebiaHistory?.mileageHistory || ""}
-                    onChange={(event) =>
-                      updateCar({
-                        ...selectedCar,
-                        cebiaHistory: {
-                          ...selectedCar.cebiaHistory,
-                          mileageHistory: event.target.value,
-                        },
-                      })
-                    }
-                  />
-                  <p className="label">Historie tachometru</p>
-                </div>
-
-                <h3>Podezření na stočení km</h3>
-                <div>
-                  <textarea
-                    placeholder="Podezření / nesrovnalosti v km"
-                    value={selectedCar.cebiaHistory?.mileageSuspicion || ""}
-                    onChange={(event) =>
-                      updateCar({
-                        ...selectedCar,
-                        cebiaHistory: {
-                          ...selectedCar.cebiaHistory,
-                          mileageSuspicion: event.target.value,
-                        },
-                      })
-                    }
-                  />
-                  <p className="label">Podezření na stav km</p>
-                </div>
-
-                <h3>Rizikové poznámky</h3>
-                <div>
-                  <textarea
-                    placeholder="Rizika z CEBIA"
-                    value={selectedCar.cebiaHistory?.riskNotes || ""}
-                    onChange={(event) =>
-                      updateCar({
-                        ...selectedCar,
-                        cebiaHistory: {
-                          ...selectedCar.cebiaHistory,
-                          riskNotes: event.target.value,
-                        },
-                      })
-                    }
-                  />
-                  <p className="label">Rizikové poznámky</p>
-                </div>
-
-                {selectedCar.aiCebiaReport && (
-                  <div className="aiReport">
-                    <h3>AI shrnutí CEBIA</h3>
-                    <pre>{selectedCar.aiCebiaReport}</pre>
-                  </div>
-                )}
-              </div>
-            </details>
 
             <section className="vehicleDetailSection" id="vehicle-photos" tabIndex={-1}>
               <VehiclePhotos
@@ -2761,25 +2503,17 @@ export default function App() {
               />
             </section>
 
-            <section className="vehicleDetailSection" id="vehicle-valuationSummary" tabIndex={-1}>
-              <VehicleValuationSummary
-                selectedCar={selectedCar}
-                documents={administrationDocuments}
-                documentsLoading={vehicleDocumentsLoading}
-                lifecycleSection={selectedLifecycleSection}
-                getVehicleStatusLabel={getVehicleStatusLabel}
-              />
-            </section>
-
-            <section className="vehicleDetailSection" id="vehicle-aiAssistant" tabIndex={-1}>
-              <VehicleAiAssistant
-                key={selectedCar.id}
-                selectedCar={selectedCar}
-                documents={administrationDocuments}
-                documentsLoading={vehicleDocumentsLoading}
-                lifecycleSection={selectedLifecycleSection}
-              />
-            </section>
+            {priceModule && (
+              <section className="vehicleDetailSection" id="vehicle-aiAssistant" tabIndex={-1}>
+                <VehicleAiAssistant
+                  key={selectedCar.id}
+                  selectedCar={selectedCar}
+                  documents={administrationDocuments}
+                  documentsLoading={vehicleDocumentsLoading}
+                  priceModule={priceModule}
+                />
+              </section>
+            )}
 
             {isStockDetail && (
               <section className="vehicleDetailSection" id="vehicle-interestedCustomers" tabIndex={-1}>
@@ -2881,19 +2615,6 @@ export default function App() {
                   />
                 </div>
 
-                <div>
-                  <p className="label">Název</p>
-                  <input
-                    placeholder="Název dokumentu"
-                    value={vehicleDocumentForm.title}
-                    onChange={(event) =>
-                      setVehicleDocumentForm({
-                        ...vehicleDocumentForm,
-                        title: event.target.value,
-                      })
-                    }
-                  />
-                </div>
 
               </div>
 
@@ -2919,12 +2640,7 @@ export default function App() {
                 />
               </label>
 
-              {vehicleDocumentFile && (
-                <p>
-                  {vehicleDocumentFile.name} ·{" "}
-                  {formatFileSize(vehicleDocumentFile.size)}
-                </p>
-              )}
+              {vehicleDocumentFile && <p>Soubor vybrán</p>}
 
               <div className="appModalActions">
                 <button

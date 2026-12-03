@@ -78,6 +78,28 @@ test('conflicting colleague edits fail instead of being overwritten; identical r
   assert.equal(buildFormPatch(car, { km: '70000' }, baseline).km, 70000);
 });
 
+test('damage notes save without a new photo and stay on the finished vehicle with its photos and analysis', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const analysis = { summary: 'Prověřit ventil EGR.', cost: { min: null, max: null }, checks: [], sources: [] };
+  client.state.functionResults = { 'analyze-mobile-technical-problem': { data: analysis } };
+  const car = await service.create({ ...fixture(), technicalProblem: 'P0401 při zahřátém motoru' }, uuid);
+  const baseline = readInspectionForm(car);
+  const form = { ...baseline, damageNote: 'Oděrka na nárazníku.', preparationCosts: '1200' };
+  const withNotes = await service.saveForm(car.id, form, baseline);
+  assert.equal(withNotes.damage_report.note, form.damageNote);
+  assert.equal(withNotes.damage_report.repairCostEstimate, 1200);
+  assert.deepEqual(withNotes.photos, []);
+
+  const result = await service.analyzeTechnicalProblem(form);
+  await service.saveTechnicalProblemAnalysis(car.id, form.technicalProblem, result, baseline.technicalProblem);
+  const withPhoto = await service.upload(car.id, photo(), { kind: 'damage', description: form.damageNote });
+  assert.equal(withPhoto.damage_report.otherDamage, undefined);
+  const finished = await service.complete(car.id);
+  assert.equal(readInspectionForm(finished).damageNote, form.damageNote);
+  assert.equal(finished.damage_report.inspectionPhotos[0].url, finished.photos[0]);
+  assert.equal(finished.technical_params.mobileInspection.technicalProblem.analysis.problems[0].analysis.summary, analysis.summary);
+});
+
 test('equipment from the stock form saves on the same card alongside technical changes', async () => {
   const client = fakeClient(), service = makeService(client);
   const created = await service.create(fixture(), uuid);

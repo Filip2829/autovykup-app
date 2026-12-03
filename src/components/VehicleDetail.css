@@ -53,13 +53,8 @@
   margin-block: 0;
 }
 
-.vehicleCebiaHistory > summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.vehicleCebiaHistory[open] > summary {
-  margin-bottom: 16px;
+.vehicleDamageDescription {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 600px) {
