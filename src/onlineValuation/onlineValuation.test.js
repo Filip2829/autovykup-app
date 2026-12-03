@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { approvedOffer, cleanCustomerSubmission, cleanPricing, cleanSubmission, customerPhotoShots, customerQuestions, offerText, requiredRegistrationShot, validateContact, validateVehicle } from '../../supabase/functions/_shared/onlineValuation.js';
 import { extractCustomerVehicle, submitCustomerValuation } from '../../supabase/functions/_shared/customerValuationIntake.js';
+import { hasRegistrationImageDetail } from '../../supabase/functions/_shared/registrationImage.js';
 
 const valid={brand:'Morgan',model:'Plus Four',spz:'VETERAN 1',vin:'VF1FL000272669224',year:'',km:'',full_name:'Testovací zákazník',phone:'+420 777 000 000',email:'test@example.invalid',preferred_contact:'email'};
 test('všechny značky, ruční model a neobvyklá SPZ; neznámé technické údaje neblokují',()=>assert.deepEqual(validateVehicle(valid,true),[]));
@@ -63,6 +64,7 @@ test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokon�
   let reads = 0;
   let transfers = 0;
   let readable = false;
+  let lookup = async () => { throw new Error('Registr je nedostupný.'); };
   const db = {
     rpc(name, args) {
       if (name === 'valuation_rate_limit') return { data: true };
@@ -76,7 +78,7 @@ test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokon�
   };
   const hooks = {
     async readDocument() { reads++; return { registrationBackReadable: readable, technicalParams: { vin: valid.vin, brand: 'Renault', model: 'Clio' } }; },
-    async lookupRegistry() { throw new Error('Registr je nedostupný.'); },
+    lookupRegistry: () => lookup(),
     async transfer(_db, { carId }) { transfers++; assert.equal(carId, 17); },
   };
   const submit = () => submitCustomerValuation(db, { id, hash: 'verified-hash', input: { ...valid, vin: 'CUSTOMER_PROVIDED' } }, hooks);
@@ -86,11 +88,33 @@ test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokon�
   await assert.rejects(submit(), { code: 'registration_unreadable' });
   assert.equal(payload, undefined);
   readable = true;
+  await assert.rejects(submit(), { code: 'registry_unavailable' });
+  lookup = async () => null;
+  await assert.rejects(submit(), { code: 'registration_unreadable' });
+  assert.equal(payload, undefined);
+  lookup = async () => ({ technicalParams: { brand: 'Renault', powerKw: '66' } });
   assert.deepEqual(await submit(), { number: 'ON-1' });
   assert.equal(payload.data.vin, valid.vin);
-  assert.equal(payload.registry_available, false);
+  assert.equal(payload.registry_available, true);
+  assert.equal(payload.technical.powerKw, '66');
   assert.equal(payload.registration_id, registration.id);
   assert.deepEqual(await submit(), { number: 'ON-1' });
-  assert.equal(reads, 2);
+  assert.equal(reads, 4);
   assert.equal(transfers, 2);
+});
+
+test('kontrola snímku odmítne jednobarevnou fotografii a zachová snímek s rozlišitelnými detaily', () => {
+  const width = 400;
+  const height = 300;
+  const data = new Uint8Array(width * height * 4);
+  for (const value of [12, 127, 245]) {
+    data.fill(value);
+    assert.equal(hasRegistrationImageDetail({ data, width, height }), false);
+  }
+  for (let y = 30; y < 270; y += 14) {
+    for (let row = y; row < y + 3; row++) {
+      data.fill(25, (row * width + 35) * 4, (row * width + 340) * 4);
+    }
+  }
+  assert.equal(hasRegistrationImageDetail({ data, width, height }), true);
 });

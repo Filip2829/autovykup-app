@@ -99,8 +99,16 @@ export async function submitCustomerValuation(db, { id, hash, input }, { readDoc
     if (document?.registrationBackReadable !== true || !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
       throw new CustomerValuationError('Ze zadní strany technického průkazu jsme nepřečetli celý VIN. Nahraďte ji ostrým snímkem bez odlesků.', 'registration_unreadable', 422);
     }
-    const registry = await lookupRegistry(vin).catch(() => null);
+    let registry;
+    try {
+      registry = await lookupRegistry(vin);
+    } catch {
+      throw new CustomerValuationError('Datová kostka je dočasně nedostupná. Vaše údaje i fotografie zůstaly ve formuláři. Zkuste odeslání zopakovat.', 'registry_unavailable', 503);
+    }
     const enriched = extractCustomerVehicle(cleanCustomerSubmission(input), document, registry?.technicalParams ? registry : null, Boolean(odometerUrl));
+    if (!enriched.registry_available) {
+      throw new CustomerValuationError('Datová kostka VIN nepotvrdila. Zkontrolujte čitelnost celého VIN na zadní straně dokladu.', 'registration_unreadable', 422);
+    }
     state = await rpc({ ...enriched, registration_id: state.registration.id, odometer_id: enriched.data.km == null ? null : state.odometer.id });
   }
 

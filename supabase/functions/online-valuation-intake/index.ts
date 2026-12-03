@@ -1,8 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.106.1';
+import jpeg from 'npm:jpeg-js@0.4.4';
 import { cleanPricing, shots, textValue } from '../_shared/onlineValuation.js';
 import { convertValuation } from '../_shared/valuationConversion.js';
 import { manualValuationAccess } from '../_shared/manualValuationAccess.js';
 import { CustomerValuationError, submitCustomerValuation } from '../_shared/customerValuationIntake.js';
+import { hasRegistrationImageDetail } from '../_shared/registrationImage.js';
 
 // Live manual intake. Email operations are absent from this endpoint.
 const allowedOrigins = new Set([
@@ -16,8 +18,9 @@ const encoder = new TextEncoder();
 const hash = async(value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 async function rpc(name: string,args = {}) {const {data,error}=await db.rpc(name,args);if(error)throw new Error(error.message);return data;}
 async function action(name: string,id: string,actor: string|null,h: string,p = {}) {return rpc('valuation_action',{p_action:name,p_id:id,p_actor:actor,p_hash:h,p});}
-async function invoke(name: string, body: Record<string, unknown>, timeout: number) {
+async function invoke(name: string, body: Record<string, unknown>, timeout: number, allowNotFound = false) {
  const { data, error } = await db.functions.invoke(name, { body, signal: AbortSignal.timeout(timeout) });
+ if (allowNotFound && error?.context?.status === 404) return null;
  if (error || !data || data.error) throw new Error('Služba neodpověděla.');
  return data;
 }
@@ -84,11 +87,23 @@ Deno.serve(async(req: Request)=>{
   }
   if(name==='submit'){
    return reply(await submitCustomerValuation(db,{id:b.id,hash:h,input:b.data||{}},{
-    readDocument: (url: string, odometerUrl: string) => invoke('analyze-vehicle-technical-data', {
-     technicalCardPhotos:[url], vehiclePhotos:odometerUrl?[odometerUrl]:[],
-     readTechnicalCardVin:true, verifyRegistrationBack:true,
-    }, 35000),
-    lookupRegistry: (vin: string) => invoke('fetch-vehicle-registry-data', { vin }, 8000),
+    async readDocument(url: string, odometerUrl: string) {
+     const photo = await fetch(url, { signal: AbortSignal.timeout(8000) });
+     if (!photo.ok) throw new Error('Fotografii se nepodařilo načíst.');
+     const bytes = new Uint8Array(await photo.arrayBuffer());
+     let image;
+     try {
+      image = jpeg.decode(bytes, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: 20, maxMemoryUsageInMB: 128 });
+     } catch {
+      return { registrationBackReadable: false };
+     }
+     if (!hasRegistrationImageDetail(image)) return { registrationBackReadable: false };
+     return invoke('analyze-vehicle-technical-data', {
+      technicalCardPhotos:[url], vehiclePhotos:odometerUrl?[odometerUrl]:[],
+      readTechnicalCardVin:true, verifyRegistrationBack:true,
+     }, 35000);
+    },
+    lookupRegistry: (vin: string) => invoke('fetch-vehicle-registry-data', { vin }, 8000, true),
    }));
   }
   if(name==='save')return reply(await action(name,b.id,actor,h,{pricing:cleanPricing(b.pricing||{}),status:b.status,assigned_to:b.assigned_to,revision:b.revision}));
