@@ -88,16 +88,26 @@ function database() {
       async remove() { return { data: {}, error: null }; },
     }; } },
     from(table) {
-      const filters = []; let mode = 'read', payload, single = false, selection = '*';
+      const filters = []; let mode = 'read', payload, single = false, selection = '*', range;
       const q = {
         select(columns = '*') { selection = columns; return q; }, order() { return q; }, limit() { return q; },
         eq(k,v) { filters.push(row => String(row[k]) === String(v)); return q; },
+        neq(k,v) { filters.push(row => row[k] !== v); return q; },
+        in(k, values) { filters.push(row => values.some(value => String(row[k]) === String(value))); return q; },
+        not(k, operator, value) {
+          assert.equal(operator, 'is');
+          assert.equal(value, null);
+          filters.push(row => k.split('->').reduce((entry, key) => entry?.[key], row) != null);
+          return q;
+        },
+        range(from, to) { range = [from, to + 1]; return q; },
         is(k,v) { filters.push(row => row[k] === v); return q; },
         gt(k,v) { filters.push(row => row[k] > v); return q; },
         single() { single = true; return q; }, maybeSingle() { single = true; return q; },
         insert(p) { mode = 'insert'; payload = p; return q; }, update(p) { mode = 'update'; payload = p; return q; },
         then(resolve, reject) { return Promise.resolve().then(() => {
           let rows = tables[table].filter(r => filters.every(f => f(r)));
+          if (range) rows = rows.slice(...range);
           if (table === 'valuation_staff' && !allowed) rows = [];
           if (mode === 'insert') {
             const defaults = table === 'vehicle_share_links' ? { manager_note: '', manager_note_revision: 0 } : {};
@@ -137,6 +147,29 @@ test('whole share flow: preview, create, anonymous view, revoke and deny further
   const signedBefore = db.signed.length;
   assert.equal((await call(handler, { action: 'view', token: created.data.token }, false)).status, 404);
   assert.equal(db.signed.length, signedBefore);
+});
+
+test('registry lists only submitted manager replies for requested cars and their converted requests', async () => {
+  const db = database();
+  const handler = createSharingHandler({ db, projectUrl: project });
+  const submission = { prices: { buyMin: 100000 }, note: 'Prověřit brzdy', submittedAt: '2026-12-03T11:00:00Z' };
+  const payload = { managerResponse: { submission }, privateSnapshot: 'PRIVATE' };
+  db.tables.valuation_requests.push({ id: requestId, converted_car_id: 7, is_test: false, status: 'converted' });
+  db.tables.vehicle_share_links.push(
+    { id: 'direct', car_id: 7, audience: 'manager', payload, revoked_at: '2026-12-03T12:00:00Z' },
+    { id: 'converted', request_id: requestId, audience: 'manager', payload },
+    { id: 'draft', car_id: 7, audience: 'manager', payload: { managerResponse: { prices: {} } } },
+    { id: 'other-audience', car_id: 7, audience: 'buyer', payload },
+    { id: 'other-car', car_id: 8, audience: 'manager', payload },
+  );
+  const body = { action: 'list-manager-submissions', carIds: ['7'] };
+  const result = await call(handler, body);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.submissions, ['direct', 'converted'].map(id => ({ id, carId: '7', submission })));
+  assert.equal((await call(handler, body, false)).status, 401);
+  assert.equal((await call(handler, { ...body, carIds: ['1,2'] })).status, 400);
+  db.allowed = false;
+  assert.equal((await call(handler, body)).status, 403);
 });
 
 test('manager share includes saved pricing and damage, and accepts a note only on the current active link', async () => {

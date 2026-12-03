@@ -230,11 +230,19 @@ test('damage photos can be uploaded without a location or description', async ()
   assert.equal(saved.damage_report.inspectionPhotos[0].description, '');
 });
 
-test('registry output is a proposal; accepting it fills blanks without overwriting manual data', async () => {
+test('saving loaded registry data fills blanks without overwriting manual data', async () => {
   const client = fakeClient(), service = makeService(client), car = await service.create(fixture(), uuid);
   const result = await service.extract(car.id); assert.equal(client.tables.cars[0].technical_params.powerKw, '');
   const saved = await service.applyExtraction(car.id, { ...result, technicalParams: { ...result.technicalParams, fuel: 'Nafta' } });
   assert.equal(saved.technical_params.fuel, 'Benzín'); assert.equal(saved.technical_params.powerKw, '66');
+});
+
+test('loaded technical data is rejected when another edit changes the saved VIN', async () => {
+  const client = fakeClient(), service = makeService(client), car = await service.create(fixture(), uuid);
+  const result = await service.extract(car.id);
+  client.tables.cars[0].vin = 'VF1FL000272669225';
+  await assert.rejects(service.applyExtraction(car.id, result), /VIN v kartě se během načítání změnil/);
+  assert.equal(client.tables.cars[0].technical_params.powerKw, '');
 });
 
 test('technical lookup reads VIN from the TP when missing and combines both sources', async () => {

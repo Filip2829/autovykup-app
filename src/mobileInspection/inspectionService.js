@@ -213,24 +213,28 @@ export function createInspectionService({ client, username, now = () => new Date
     else delete technicalParams.vin;
     return {
       technicalParams,
+      sourceVin: canonicalIdentity(current.vin),
       report: [document?.report, registry?.report].filter(Boolean).join("\n\n"),
       warnings,
     };
   }
   async function applyExtraction(id, result) {
     return patch(id, latest => {
+      if (result.sourceVin !== undefined && canonicalIdentity(latest.vin) !== result.sourceVin) {
+        throw new Error("VIN v kartě se během načítání změnil. Načti údaje znovu.");
+      }
       const params = { ...latest.technical_params };
       const allowed = ["brand", "model", "version", "fuel", "engine", "powerKw", "transmission", "drive", "bodyType", "color", "seats", "doors", "firstRegistration", "stkValidUntil", "productionYear", "registrationInCzechia", "ownersCount", "operatorsCount", "displacement"];
       for (const key of allowed) if (!text(params[key]) && text(result.technicalParams?.[key])) params[key] = text(result.technicalParams[key]);
-      const changes = { technical_params: params, ai_technical_report: [text(latest.ai_technical_report), text(result.report)].filter(Boolean).join("\n\n") };
+      const reports = [text(latest.ai_technical_report)];
+      const report = text(result.report);
+      if (report && reports[0] !== report && !reports[0].endsWith(`\n\n${report}`)) reports.push(report);
+      const changes = { technical_params: params, ai_technical_report: reports.filter(Boolean).join("\n\n") };
       if (!text(latest.year)) {
         const year = text(params.productionYear) || text(params.firstRegistration).match(/(?:19|20)\d{2}/)?.[0];
         if (/^\d{4}$/.test(year)) changes.year = year;
       }
       if (!text(latest.vin) && /^[A-HJ-NPR-Z0-9]{17}$/.test(text(result.technicalParams?.vin).toUpperCase())) changes.vin = text(result.technicalParams.vin).toUpperCase();
-      const history = { ...latest.cebia_history };
-      for (const [key, value] of Object.entries(result.cebiaHistory || {})) if (!text(history[key])) history[key] = value;
-      changes.cebia_history = history;
       return changes;
     });
   }

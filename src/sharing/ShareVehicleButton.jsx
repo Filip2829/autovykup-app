@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { Link, Copy, ExternalLink } from 'lucide-react';
 import AppModal from '../components/ui/AppModal.jsx';
 import ManagerValuationDetails from './ManagerValuationDetails.jsx';
+import ManagerValuationResult from './ManagerValuationResult.jsx';
 import { sharingApi, shareUrl } from './sharingApi.js';
 import { shareCompleteness } from '../../supabase/functions/_shared/vehicleSharing.js';
-import { managerPriceRanges } from '../../supabase/functions/_shared/managerValuationReply.js';
-import { formatVehiclePriceRange } from '../utils/vehiclePriceRange.js';
 import './sharing.css';
 
 const kindLabels = { photo: 'Fotografie vozu', tp: 'Technický průkaz', cebia: 'Výpis CEBIA' };
@@ -124,18 +123,7 @@ export default function ShareVehicleButton({ sourceType, sourceId, disabled = fa
           <small>{link.revoked_at ? 'Zneplatněno' : `Platnost do ${new Date(link.expires_at).toLocaleDateString('cs-CZ')}`}</small>
           {link.audience === 'manager' && (link.manager_submission ? <details open>
             <summary>Odeslané nacenění manažera</summary>
-            <small>{new Date(link.manager_submission.submittedAt).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })}</small>
-            <dl className="shareManagerResult">
-              {managerPriceRanges.map(({ label, min, max }) => {
-                const from = link.manager_submission.prices[min];
-                const to = link.manager_submission.prices[max];
-                const amount = from == null && to != null
-                  ? `do ${formatVehiclePriceRange(to)}`
-                  : formatVehiclePriceRange(from, to, 'Neuvedeno');
-                return <div key={min}><dt>{label}</dt><dd>{amount}</dd></div>;
-              })}
-            </dl>
-            {link.manager_submission.note && <p className="offerMessage">{link.manager_submission.note}</p>}
+            <ManagerValuationResult submission={link.manager_submission} />
           </details> : link.manager_note && <details><summary>Rozpracovaná poznámka manažera</summary><p className="offerMessage">{link.manager_note}</p></details>)}
         </div><button type="button" disabled={busy || Boolean(link.revoked_at)} onClick={() => revoke(link.id)}>Zneplatnit</button></div>)}
       </div>

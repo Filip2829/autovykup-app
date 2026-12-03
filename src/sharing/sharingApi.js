@@ -5,7 +5,7 @@ export async function sharingApi(action, payload = {}) {
   if (error) {
     let message = 'Sdílení se nepodařilo zpracovat.';
     try { message = (await error.context.json()).error || message; } catch { /* No JSON response on a network failure. */ }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: error.context?.status });
   }
   if (data?.error) throw new Error(data.error);
   return data;

@@ -6,6 +6,7 @@ const origins = new Set(['https://autovykup-app.vercel.app', 'https://autovykup-
 const hash = async (token) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))).map(b => b.toString(16).padStart(2, '0')).join('');
 const checked = async (q) => { const { data, error } = await q; if (error) throw error; return data; };
 const linkColumns = 'id,payload,audience,expires_at,revoked_at,manager_note,manager_note_revision';
+const submissionPath = 'payload->managerResponse->submission';
 const managerReply = (link) => ({
   note: link.manager_note,
   revision: link.manager_note_revision,
@@ -43,6 +44,37 @@ async function saveManagerReply(link, body, reply) {
   return saved ? reply(managerReply(saved)) : conflict();
 }
 
+async function listManagerSubmissions(carIds) {
+  const requests = await checked(db.from('valuation_requests')
+    .select('id,converted_car_id').in('converted_car_id', carIds)
+    .eq('is_test', false).neq('status', 'draft'));
+  const convertedCars = new Map(requests.map(request => [request.id, request.converted_car_id]));
+
+  async function loadLinks(column, ids) {
+    const matches = [];
+    const pageSize = 200;
+    for (let offset = 0; ids.length; offset += pageSize) {
+      const page = await checked(db.from('vehicle_share_links')
+        .select(`id,${column},submission:${submissionPath}`)
+        .in(column, ids).eq('audience', 'manager').not(submissionPath, 'is', null)
+        .order('id').range(offset, offset + pageSize - 1));
+      matches.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return matches;
+  }
+
+  const [direct, converted] = await Promise.all([
+    loadLinks('car_id', carIds),
+    loadLinks('request_id', [...convertedCars.keys()]),
+  ]);
+  return [...direct, ...converted].map(link => ({
+    id: link.id,
+    carId: String(link.car_id ?? convertedCars.get(link.request_id)),
+    submission: link.submission,
+  }));
+}
+
 return async (req) => {
   const origin = req.headers.get('origin') || '';
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', Vary: 'Origin',
@@ -68,12 +100,19 @@ return async (req) => {
         ? { ...offer, managerNote: managerReply(link) }
         : offer);
     }
-    if (!['preview', 'create', 'list', 'revoke', 'upload'].includes(b.action)) return reply({ error: 'Neznámá operace.' }, 400);
+    if (!['preview', 'create', 'list', 'revoke', 'upload', 'list-manager-submissions'].includes(b.action)) return reply({ error: 'Neznámá operace.' }, 400);
     const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
     const { data: { user }, error } = await db.auth.getUser(token);
     if (error || !user) return reply({ error: 'Přihlaste se.' }, 401);
     const staff = await checked(db.from('valuation_staff').select('user_id').eq('user_id', user.id).maybeSingle());
     if (!staff) return reply({ error: 'Ke sdílení podkladů nemáte oprávnění.' }, 403);
+    if (b.action === 'list-manager-submissions') {
+      if (!Array.isArray(b.carIds) || !b.carIds.length || b.carIds.length > 100 ||
+          b.carIds.some(id => typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id))) {
+        return reply({ error: 'Neplatný seznam vozidel.' }, 400);
+      }
+      return reply({ submissions: await listManagerSubmissions(b.carIds) });
+    }
     if (b.action === 'revoke') {
       if (!/^[\da-f-]{36}$/i.test(b.linkId || '')) return reply({ error: 'Neplatný odkaz.' }, 400);
       const rows = await checked(db.from('vehicle_share_links').update({ revoked_at: new Date(now()).toISOString() }).eq('id', b.linkId).is('revoked_at', null).select('id'));

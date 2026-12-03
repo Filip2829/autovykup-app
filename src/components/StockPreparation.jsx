@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { getStockPreparation, preparationSteps } from "../utils/stockPreparation";
+import ManagerValuationButton from "../sharing/ManagerValuationButton.jsx";
 import "./StockPreparation.css";
 
-function PreparationRow({ car, onSave, onOpen, hidden }) {
+function PreparationRow({ car, onSave, onOpen, hidden, managerValuations }) {
   const preparation = getStockPreparation(car);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -34,6 +35,7 @@ function PreparationRow({ car, onSave, onOpen, hidden }) {
         <button type="button" className="back preparationCar" onClick={() => onOpen(car)} disabled={saving || draft !== null}>
           {car.name || "Vůz bez názvu"}
         </button>
+        <ManagerValuationButton vehicleName={car.name} submissions={managerValuations} />
         <small>{car.spz || "Bez SPZ"} · {car.year || "Rok neuveden"}</small>
         <small>VIN: {car.vin || "—"}</small>
         <span className={`preparationBadge ${preparation.advertised ? "done" : preparation.ready ? "urgent" : ""}`}>
@@ -73,7 +75,7 @@ function PreparationRow({ car, onSave, onOpen, hidden }) {
   );
 }
 
-export default function StockPreparation({ cars, onSave, onOpen, onBack, onRefresh }) {
+export default function StockPreparation({ cars, onSave, onOpen, onBack, onRefresh, managerValuations }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("pending");
   const [refreshing, setRefreshing] = useState(false);
@@ -133,7 +135,7 @@ export default function StockPreparation({ cars, onSave, onOpen, onBack, onRefre
             <caption className="preparationHint">Příprava skladových vozů</caption>
             <thead><tr><th scope="col">Vůz</th>{preparationSteps.map((step) => <th key={step.key} scope="col">{step.label}</th>)}<th scope="col">Poznámka / na co se čeká</th></tr></thead>
             <tbody>
-              {sortedCars.map((car) => <PreparationRow key={car.id} car={car} onSave={onSave} onOpen={onOpen} hidden={!matches(car)} />)}
+              {sortedCars.map((car) => <PreparationRow key={car.id} car={car} onSave={onSave} onOpen={onOpen} hidden={!matches(car)} managerValuations={managerValuations?.[car.id]} />)}
             </tbody>
           </table>
         </div>

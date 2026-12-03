@@ -1,0 +1,21 @@
+.technicalProblemAnalysis {
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 16px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mobileInspection .technicalProblemAnalysis {
+  background: #f3f7f4;
+  border-color: #bed6c7;
+}
+
+.technicalProblemAnalysis > :first-child {
+  margin-top: 0;
+}
+
+.technicalProblemNote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

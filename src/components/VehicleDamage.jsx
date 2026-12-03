@@ -1,4 +1,6 @@
 import AppSelect from "./ui/AppSelect";
+import DamagePhotoGallery from "./DamagePhotoGallery.jsx";
+import TechnicalProblemResults from "./TechnicalProblemResults.jsx";
 
 const overallConditionOptions = [
   { value: "", label: "Nevybráno" },
@@ -83,6 +85,7 @@ export default function VehicleDamage({
   moduleContentRef,
 }) {
   const damageReport = selectedCar.damageReport || {};
+  const technicalProblem = selectedCar.technicalParams?.mobileInspection?.technicalProblem;
   const repairCostEstimate = toNumber(damageReport.repairCostEstimate);
 
   function updateDamageField(key, value) {
@@ -102,6 +105,12 @@ export default function VehicleDamage({
   return (
     <div className="card decision" ref={moduleContentRef}>
       <h2>Poškození / kontrola vozu</h2>
+      <DamagePhotoGallery photos={damageReport.inspectionPhotos} gallery={selectedCar.photos} />
+      {technicalProblem?.note && <details>
+        <summary>Technické nedostatky z prohlídky</summary>
+        <p className="technicalProblemNote">{technicalProblem.note}</p>
+        <TechnicalProblemResults analysis={technicalProblem.analysis} />
+      </details>}
 
       <div className="formGrid">
         <div>

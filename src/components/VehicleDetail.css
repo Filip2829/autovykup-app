@@ -1,0 +1,75 @@
+.vehicleDetail {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+
+.vehicleDetailNavigation {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  overflow-x: auto;
+  gap: 8px;
+  padding: 14px;
+  margin-block: 18px;
+  background: #111827;
+  border: 1px solid #293549;
+  border-radius: 14px;
+}
+
+.vehicleDetailNavigation a {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #1e293b;
+  color: #e2e8f0;
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.vehicleDetailNavigation a:hover,
+.vehicleDetailNavigation a:focus-visible {
+  background: #294361;
+  color: #fff;
+}
+
+.vehicleDetailSections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.vehicleDetailSection {
+  scroll-margin-top: 88px;
+  min-width: 0;
+}
+
+.vehicleDetailSection > .card,
+.vehicleDetailSections > .card {
+  margin-block: 0;
+}
+
+.vehicleCebiaHistory > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.vehicleCebiaHistory[open] > summary {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 600px) {
+  .vehicleDetailNavigation {
+    gap: 6px;
+    padding: 10px;
+  }
+
+  .vehicleDetailNavigation a {
+    font-size: .8125rem;
+    padding-inline: 9px;
+  }
+}

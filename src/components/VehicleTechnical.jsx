@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { validateVehicleTechnicalIdentity } from "../utils/vehicleTechnicalValidation.js";
 import {
   getEquipmentLevelStatus,
@@ -12,21 +12,14 @@ export default function VehicleTechnical({
   technicalAiLoading,
   moduleContentRef,
 }) {
-  const [technicalParams, setTechnicalParams] = useState(
-    () => selectedCar?.technicalParams || {}
-  );
+  const [edits, setEdits] = useState({});
+  const technicalParams = { ...selectedCar?.technicalParams, ...edits };
   const [validationError, setValidationError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
-    setTechnicalParams(selectedCar?.technicalParams || {});
-    setValidationError("");
-    setSuccessMessage("");
-  }, [selectedCar?.id, selectedCar?.technicalParams]);
-
   function updateTechnicalParam(key, value) {
-    setTechnicalParams((current) => ({
+    setEdits((current) => ({
       ...current,
       [key]: value,
       ...(key === "equipmentLevel"
@@ -83,7 +76,9 @@ export default function VehicleTechnical({
         return;
       }
 
-      setTechnicalParams(validation.normalized);
+      setEdits(current => Object.fromEntries(
+        Object.entries(current).filter(([key, value]) => value !== edits[key])
+      ));
       setSuccessMessage("Technické údaje byly uloženy.");
     } finally {
       setIsSaving(false);

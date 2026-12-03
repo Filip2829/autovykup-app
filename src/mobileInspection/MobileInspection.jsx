@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Check, ChevronLeft, ImagePlus, Save, Smartphone } from 'lucide-react';
 import { supabase } from '../supabase.js';
 import VehicleEquipment from '../components/VehicleEquipment.jsx';
+import TechnicalProblemResults from '../components/TechnicalProblemResults.jsx';
+import DamagePhotoGallery from '../components/DamagePhotoGallery.jsx';
 import { createInspectionService, DuplicateInspectionError } from './inspectionService.js';
 import { buildEquipmentPatch, changedEquipmentFields, changedFormFields, priceFields, readInspectionForm, technicalFields, TECHNICAL_PROBLEM_LIMIT, text, validateInspectionForm } from './inspectionModel.js';
 import { inspectionDraftKey, readInspectionDraft, reconcileSavedForm, writeInspectionDraft } from './inspectionDraft.js';
@@ -9,29 +11,23 @@ import { prepareInspectionPhoto } from './preparePhoto.js';
 import './mobileInspection.css';
 
 const fieldLabels = { brand: 'Značka', model: 'Model', vin: 'VIN', spz: 'SPZ', year: 'Rok', km: 'Nájezd (km)', customerName: 'Jméno zákazníka', customerPhone: 'Telefon', customerEmail: 'E-mail', valuationDate: 'Datum nacenění', preparationCosts: 'Náklady na přípravu', ...Object.fromEntries(technicalFields.map(([key,label]) => [key,label])), ...Object.fromEntries(priceFields.map(([key,label]) => [key,label])) };
-const wholeKoruna = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 });
 const technicalProblemProgress = 'Vyhledávám příčiny závady a ceny oprav…';
-
-function TechnicalProblemAnalysis({ analysis }) {
-  const { summary, checks, cost, sources } = analysis;
-  const amount = cost.min == null ? 'Cenu zatím nelze odhadnout' : `${wholeKoruna.format(cost.min)} až ${wholeKoruna.format(cost.max)}`;
-  return <div className="miSuggestion" aria-live="polite">
-    <h3>Pravděpodobná příčina</h3>
-    <p>{summary}</p>
-    {checks.length > 0 && <><h4>Co ověřit v servisu</h4><ul>{checks.map((check, index) => <li key={index}>{check}</li>)}</ul></>}
-    <h4>Orientační cena opravy</h4>
-    <p><strong>{amount}</strong>{cost.reason && <><br />{cost.reason}</>}</p>
-    {sources.length > 0 && <details>
-      <summary>Zdroje analýzy</summary>
-      <ul>{sources.map(({ url, title, purpose }) => <li key={`${purpose}:${url}`}>
-        <a href={url} target="_blank" rel="noreferrer">{title || new URL(url).hostname}</a> ({purpose === 'price' ? 'cena' : 'diagnostika'})
-      </li>)}</ul>
-    </details>}
-  </div>;
-}
 
 function PhotoInput({ title, kind, disabled, onFiles }) {
   return <div className="miPhotoInputs"><label><Camera size={20} />Vyfotit {title}<input type="file" accept="image/*" capture="environment" disabled={disabled} onChange={e => { onFiles([...e.target.files], kind); e.target.value = ''; }} /></label><label><ImagePlus size={20} />Vybrat z galerie<input type="file" accept="image/*" multiple disabled={disabled} onChange={e => { onFiles([...e.target.files], kind); e.target.value = ''; }} /></label></div>;
+}
+
+function PendingDamagePhoto({ file, state }) {
+  const image = useRef(null);
+  useEffect(() => {
+    const preview = URL.createObjectURL(file);
+    image.current.src = preview;
+    return () => URL.revokeObjectURL(preview);
+  }, [file]);
+  return <figure className="damagePhoto">
+    <img ref={image} alt="Náhled fotografie poškození" />
+    <figcaption>{state === 'failed' ? 'Nahrání se nezdařilo' : 'Čeká na uložení'}</figcaption>
+  </figure>;
 }
 
 export default function MobileInspection({ userId, username, onBack, onSaved, onOpenVehicle, availableCars = [], client = supabase, service: providedService }) {
@@ -56,7 +52,6 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
   const [extraction, setExtraction] = useState(null);
   const [problemPreview, setProblemPreview] = useState(null);
   const [problemError, setProblemError] = useState('');
-  const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   const [draftWarning, setDraftWarning] = useState(false);
   const running = useRef(false);
   const savedCallback = useRef(onSaved);
@@ -200,22 +195,11 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
       setExtraction(null);
       const active = await saveForm();
       const result = await service.extract(active.id);
-      const values = { ...(result.technicalParams || {}) };
-      values.year = text(values.productionYear) || text(values.firstRegistration).match(/(?:19|20)\d{2}/)?.[0] || '';
-      const candidates = Object.entries(values).filter(([key,value]) => key in form && text(value) && text(value) !== text(form[key]));
-      setExtraction({ candidates, vin: text(active.vin).toUpperCase(), report: result.report, warnings: result.warnings || [] });
-      setSelectedSuggestions(candidates.filter(([key]) => !text(form[key])).map(([key]) => key));
-      setNotice('Načtené údaje jsou připravené ke kontrole.');
+      const saved = await service.applyExtraction(active.id, result);
+      await acceptSaved(saved, readInspectionForm(active));
+      setExtraction(result);
+      setNotice('Načítání dokončeno.');
     });
-  }
-  function applySuggestions() {
-    if (text(form.vin).toUpperCase() !== extraction.vin) {
-      setExtraction(null);
-      setError('VIN se změnil. Načti údaje znovu.');
-      return;
-    }
-    setForm(current => ({ ...current, ...Object.fromEntries(extraction.candidates.filter(([key]) => selectedSuggestions.includes(key)).map(([key,value]) => [key,text(value)])) }));
-    setExtraction(null); setError(''); setNotice('Vybrané údaje převzaty do formuláře.');
   }
   async function finish() {
     if (pendingFiles || note.trim()) { setError('Před dokončením ulož poznámku a vyřeš nenahrané fotografie.'); return; }
@@ -260,20 +244,37 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
     <section className="miCard"><div className="miSectionTitle"><b>2</b><div><h2>Zákazník a poznámky</h2><p>Poznámky se ukládají do běžné karty vozu.</p></div></div><div className="miFields">{field('customerName')}{field('customerPhone',{type:'tel'})}{field('customerEmail',{type:'email'})}</div><label>Interní poznámka<textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Co je důležité vědět o tomto vozu?" /></label><button type="button" disabled={busy || !car?.id || !note.trim()} onClick={saveNote}>Uložit poznámku</button>{(car?.notes || []).map((item,i) => <p key={i} className="miSavedNote">{item}</p>)}</section>
     <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>3</b><div><h2>Technický průkaz</h2><p>TP se uloží mezi soukromé dokumenty vozu.</p></div></div>{!car?.id && <p>Nejdřív založ vůz v prvním kroku.</p>}<PhotoInput title="TP" kind="tp" disabled={busy || !car?.id} onFiles={queueFiles} /><div className="miThumbs">{documents.map(doc => <a key={doc.id} href={doc.url} target="_blank" rel="noreferrer"><img src={doc.url} alt={doc.title} loading="lazy" /><span>Otevřít TP ↗</span></a>)}</div></fieldset>
     <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>4</b><div><h2>Fotografie vozu</h2><p>Exteriér, interiér, tachometr a další podklady.</p></div></div><PhotoInput title="vůz" kind="vehicle" disabled={busy || !car?.id} onFiles={queueFiles} /><div className="miThumbs">{(car?.photos || []).map((url,i) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Fotografie vozu ${i+1}`} loading="lazy" /></a>)}</div></fieldset>
-    <section className="miCard"><div className="miSectionTitle"><b>5</b><div><h2>Technické parametry</h2><p>Načtené údaje před převzetím zkontroluj.</p></div></div><button type="button" disabled={busy || loading || !car?.id} onClick={extract}>Načíst</button><div className="miFields">{technicalFields.map(([key,,placeholder]) => field(key,{placeholder}))}</div>{extraction && <div className="miSuggestion"><h3>Načtené údaje</h3>{extraction.warnings.map(warning => <p role="status" key={warning}>{warning}</p>)}{!extraction.candidates.length && <p>Mezi načtenými údaji není co doplnit.</p>}{extraction.candidates.map(([key,value]) => <label className="miCheck" key={key}><input type="checkbox" checked={selectedSuggestions.includes(key)} onChange={e => setSelectedSuggestions(current => e.target.checked ? [...current,key] : current.filter(k => k !== key))} /><span>{fieldLabels[key]}<strong>{text(value)}</strong><small>Aktuálně: {form[key] || 'nevyplněno'}</small></span></label>)}{extraction.report && <details><summary>Zobrazit zprávu</summary><p className="miPrewrap">{extraction.report}</p></details>}<div className="miActions"><button className="miPrimary" type="button" onClick={applySuggestions} disabled={busy || !selectedSuggestions.length}>Převzít vybrané údaje</button><button type="button" onClick={() => setExtraction(null)}>Zavřít návrh</button></div></div>}</section>
+    <section className="miCard">
+      <div className="miSectionTitle"><b>5</b><div><h2>Technické parametry</h2><p>Údaje z technického průkazu a Datové kostky se doplní přímo do prázdných polí.</p></div></div>
+      <button type="button" disabled={busy || loading || !car?.id} onClick={extract}>Načíst</button>
+      <div className="miFields">{technicalFields.map(([key,,placeholder]) => field(key,{placeholder}))}</div>
+      {extraction && <div className="miSuggestion" role="status">
+        <p>Načítání dokončeno. Doplněné údaje jsou uložené v kartě vozu.</p>
+        {extraction.warnings.map(warning => <p key={warning}>{warning}</p>)}
+        {extraction.report && <details><summary>Zobrazit zprávu</summary><p className="miPrewrap">{extraction.report}</p></details>}
+      </div>}
+    </section>
     <section className="miCard">
       {!car?.id && <p>Výbavu můžeš doplnit po založení vozu.</p>}
       <VehicleEquipment
         key={car?.id || 'new'}
         selectedCar={{ ...car, ...buildEquipmentPatch(car || {}, equipmentChanges) }}
         updateCar={editEquipment}
-        loadEquipmentDocuments={() => service.listDocuments(car.id)}
-        client={client}
+        allowCebiaImport={false}
         embedded
         disabled={busy || loading || !car?.id}
       />
     </section>
-    <fieldset disabled={busy || !car?.id || loading} className="miCard"><div className="miSectionTitle"><b>6</b><div><h2>Poškození</h2></div></div><label>Popis k fotografii (volitelné)<textarea value={damageDescription} onChange={e => setDamageDescription(e.target.value)} placeholder="Např. škrábanec na levých zadních dveřích" /></label><PhotoInput title="poškození" kind="damage" disabled={busy || !car?.id} onFiles={queueFiles} /></fieldset>
+    <fieldset disabled={busy || !car?.id || loading} className="miCard">
+      <div className="miSectionTitle"><b>6</b><div><h2>Poškození</h2></div></div>
+      <label>Popis k fotografii (volitelné)<textarea value={damageDescription} onChange={e => setDamageDescription(e.target.value)} placeholder="Např. škrábanec na levých zadních dveřích" /></label>
+      <PhotoInput title="poškození" kind="damage" disabled={busy || !car?.id} onFiles={queueFiles} />
+      <DamagePhotoGallery photos={car?.damage_report?.inspectionPhotos} gallery={car?.photos}>
+        {uploads.filter(item => item.kind === 'damage' && item.file).map(item =>
+          <PendingDamagePhoto key={item.id} file={item.prepared || item.file} state={item.state} />
+        )}
+      </DamagePhotoGallery>
+    </fieldset>
     <section className="miCard">
       <div className="miSectionTitle"><b>7</b><div><h2>Technické nedostatky</h2></div></div>
       <label>Poznámka k závadě
@@ -285,13 +286,7 @@ export default function MobileInspection({ userId, username, onBack, onSaved, on
         onClick={analyzeTechnicalProblem}>{busy && notice.startsWith(technicalProblemProgress) ? 'Analyzuji…' : 'Analyzovat závadu AI'}</button>
       {busy && notice.startsWith(technicalProblemProgress) && <p role="status">{notice}</p>}
       {problemError && <p className="miError" role="alert">{problemError}</p>}
-      {analysis?.problems ? analysis.problems.map((item, index) => (
-        <section key={index} aria-label={`Závada ${index + 1}`}>
-          <h3>{index + 1}. {item.problem}</h3>
-          {item.analysis ? <TechnicalProblemAnalysis analysis={item.analysis} />
-            : <p className="miError">{item.error}</p>}
-        </section>
-      )) : analysis && <TechnicalProblemAnalysis analysis={analysis} />}
+      <TechnicalProblemResults analysis={analysis} />
     </section>
     {uploads.length > 0 && <section className="miCard"><h2>Přenos fotografií</h2>{uploads.map(item => <div className="miUploadRow" key={item.id}><span>{item.name}<small>{item.state === 'done' ? 'Uloženo' : item.state === 'uploading' ? 'Nahrávám…' : item.state === 'failed' ? item.error : 'Čeká na nahrání'}</small></span>{item.state === 'done' ? <Check size={20} /> : <div className="miActions"><button type="button" disabled={busy} onClick={() => uploadFiles([item])}>Zkusit znovu</button><button type="button" disabled={busy} onClick={() => setUploads(current => current.filter(file => file.id !== item.id))}>Odebrat nenahraný soubor</button></div>}</div>)}</section>}
     <section className="miCard"><div className="miSectionTitle"><b>8</b><div><h2>Nacenění</h2></div></div>{field('preparationCosts',{type:'number'})}<div className="miFields">{['customerExpectedPrice', 'customerExpectedPriceMax'].map(key => field(key,{type:'number'}))}{field('valuationDate',{type:'date'})}</div><button type="button" disabled={busy || !car?.id} onClick={finish}><Check size={18} />Dokončit prohlídku</button>{car?.id && <button type="button" disabled={busy || dirty || pendingFiles || Boolean(note.trim())} onClick={() => onOpenVehicle?.(car.id)}>Otevřít běžnou kartu vozu →</button>}</section>

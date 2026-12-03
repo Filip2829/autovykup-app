@@ -6,7 +6,7 @@ import "./VehicleEquipment.css";
 
 export default function VehicleEquipment({
   selectedCar, updateCar, moduleContentRef, vehicleDocuments = [], vehicleDocumentsLoading = false,
-  loadEquipmentDocuments, client = supabase, embedded = false, disabled = false,
+  client = supabase, embedded = false, disabled = false, allowCebiaImport = true,
 }) {
   const [query, setQuery] = useState("");
   const [filling, setFilling] = useState(false);
@@ -34,10 +34,8 @@ export default function VehicleEquipment({
     setFilling(true);
     setFillStatus("");
     try {
-      const documents = loadEquipmentDocuments ? await loadEquipmentDocuments() : vehicleDocuments;
-      if (task !== taskRef.current) return;
       const result = await readCebiaEquipment({
-        car: selectedCar, documents,
+        car: selectedCar, documents: vehicleDocuments,
         invoke: (name, options) => client.functions.invoke(name, options),
         createSignedUrl: async (filePath) => {
           const { data, error } = await client.storage.from("vehicle-documents").createSignedUrl(filePath, 600);
@@ -65,12 +63,14 @@ export default function VehicleEquipment({
   return (
     <div className={embedded ? "vehicleEquipment" : "card decision vehicleEquipment"} ref={moduleContentRef}>
       <h2>Výbava vozu</h2>
-      <button type="button" className={embedded ? "miPrimary" : "primary"} onClick={fillEquipment} disabled={disabled || filling || vehicleDocumentsLoading}>
+      {allowCebiaImport && <>
+      <button type="button" className="primary" onClick={fillEquipment} disabled={disabled || filling || vehicleDocumentsLoading}>
         {filling ? "Načítám výbavu z CEBIA a fotografií…" : "Doplnit výbavu z CEBIA a fotografií"}
       </button>
       <p>Spustí se až po kliknutí. Přečte i anglické specifikace v Informacích o vozidle z CEBIA a jasně viditelnou výbavu na fotografiích.</p>
       <p>Pokud nahraný protokol neobsahuje sekci Informace o vozidle, přiložte i její snímek jako dokument CEBIA.</p>
       <p role="status" aria-live="polite">{fillStatus}</p>
+      </>}
       <fieldset disabled={disabled || filling} className="vehicleEquipmentForm">
       <section aria-labelledby="equipmentDetailsTitle">
         <h3 id="equipmentDetailsTitle">Klíče, kola a záruka</h3>

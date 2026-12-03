@@ -1,0 +1,29 @@
+.damagePhotoGallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+
+.damagePhoto {
+  margin: 0;
+  min-width: 0;
+}
+
+.damagePhoto a {
+  display: block;
+}
+
+.damagePhoto img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.damagePhoto figcaption {
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}

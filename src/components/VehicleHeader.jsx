@@ -1,5 +1,6 @@
 import { Edit, Trash2 } from "lucide-react";
 import ShareVehicleButton from '../sharing/ShareVehicleButton.jsx';
+import ManagerValuationButton from '../sharing/ManagerValuationButton.jsx';
 
 export default function VehicleHeader({
   selectedCar,
@@ -7,6 +8,7 @@ export default function VehicleHeader({
   onBack,
   onEdit,
   onDelete,
+  managerValuations,
   formatDate,
 }) {
   return (
@@ -63,6 +65,7 @@ export default function VehicleHeader({
           </div>
 
           <div className="heroActions">
+            <ManagerValuationButton vehicleName={selectedCar.name} submissions={managerValuations} />
             <ShareVehicleButton key={selectedCar.id} sourceType="car" sourceId={selectedCar.id} />
             <button className="primary outline" onClick={onEdit}>
               <Edit size={18} />
