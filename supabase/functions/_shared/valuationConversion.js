@@ -64,6 +64,15 @@ export function buildConversionPatch(car, request, notes, authors, media, userna
   for (const [key, value] of Object.entries({ exterior: d.damage_description, technical: d.faults_description, otherDamage: d.accident_description, repairCostEstimate: p.preparation_cost })) {
     if (!present(damage[key]) && present(value)) damage[key] = value;
   }
+  const damagePhotos = media.filter(item => item.shot === 'damage' && item.url);
+  if (damagePhotos.length) {
+    const savedPhotos = array(damage.inspectionPhotos);
+    const savedUrls = new Set(savedPhotos.map(item => item?.url));
+    damage.inspectionPhotos = [
+      ...savedPhotos,
+      ...damagePhotos.filter(item => !savedUrls.has(item.url)).map(({ id, url }) => ({ id, url })),
+    ];
+  }
   const patch = {
     technical_params: technical, customer_info: customer, damage_report: damage,
     notes: [...new Set([...array(car.notes), ...importedNotes])],
@@ -86,15 +95,19 @@ async function checked(result) {
 // Storage and Postgres cannot share a transaction. Deterministic IDs plus a final
 // compare-and-swap make an interrupted transfer resumable without duplicate cards/files.
 export async function convertValuation(db, { id, actor, username, revision }, now = () => new Date().toISOString()) {
-  let request = await checked(db.from('valuation_requests').select('*').eq('id', id).single());
+  const request = await checked(db.from('valuation_requests').select('*').eq('id', id).single());
   if (request.is_test || request.status === 'draft') throw new Error('Převádět lze pouze skutečně odeslané poptávky.');
   if (revision == null || request.revision !== revision) throw new Error('Poptávku mezitím někdo změnil. Obnovte detail před převodem.');
   const result = await checked(db.rpc('valuation_action', { p_action: 'convert', p_id: id, p_actor: actor, p_hash: '', p: { username } }));
-  const carId = result.car_id;
-  request = await checked(db.from('valuation_requests').select('*').eq('id', id).eq('converted_car_id', carId).single());
+  await transferValuation(db, { id, carId: result.car_id, username }, now);
+  return { ...result, transfer_complete: true };
+}
+
+export async function transferValuation(db, { id, carId, username }, now = () => new Date().toISOString()) {
+  const request = await checked(db.from('valuation_requests').select('*').eq('id', id).eq('converted_car_id', carId).single());
   let car = await checked(db.from('cars').select('*').eq('id', carId).single());
   if (car.technical_params?.onlineValuationTransfer?.requestId === id && car.technical_params.onlineValuationTransfer.version === 1) {
-    return { ...result, transfer_complete: true };
+    return;
   }
   const [photos, notes, staff] = await Promise.all([
     checked(db.from('valuation_photos').select('*').eq('request_id', id).eq('removed', false).order('created_at')),
@@ -128,7 +141,7 @@ export async function convertValuation(db, { id, actor, username, revision }, no
       if (String(saved.car_id) !== String(carId) || saved.file_path !== destination.path) throw new Error('Dokument je navázán na jiný vůz.');
     }
     const url = destination.document ? null : db.storage.from(destination.bucket).getPublicUrl(destination.path).data.publicUrl;
-    media.push({ ...destination, id: photo.id, url });
+    media.push({ ...destination, id: photo.id, url, shot: photo.shot });
   }
   const currentRequest = await checked(db.from('valuation_requests').select('revision,converted_car_id').eq('id', id).single());
   if (currentRequest.revision !== request.revision || String(currentRequest.converted_car_id) !== String(carId)) {
@@ -137,14 +150,14 @@ export async function convertValuation(db, { id, actor, username, revision }, no
   // Retry against the latest card if a colleague edited it while files were copying.
   for (let attempt = 0; attempt < 3; attempt++) {
     car = await checked(db.from('cars').select('*').eq('id', carId).single());
-    if (car.technical_params?.onlineValuationTransfer?.requestId === id && car.technical_params.onlineValuationTransfer.version === 1) return { ...result, transfer_complete: true };
+    if (car.technical_params?.onlineValuationTransfer?.requestId === id && car.technical_params.onlineValuationTransfer.version === 1) return;
     const patch = buildConversionPatch(car, request, notes, Object.fromEntries(staff.map(s => [s.user_id, s.label])), media, username, now());
     let update = db.from('cars').update(patch).eq('id', carId);
     for (const key of ['updated_at', 'technical_params', 'customer_info', 'damage_report', 'notes', 'photos']) {
       update = car[key] == null ? update.is(key, null) : update.eq(key, typeof car[key] === 'object' ? JSON.stringify(car[key]) : car[key]);
     }
     const saved = await checked(update.select('id').maybeSingle());
-    if (saved) return { ...result, transfer_complete: true };
+    if (saved) return;
   }
   throw new Error('Kartu mezitím měnil kolega. Obnovte detail a zopakujte dokončení přenosu.');
 }

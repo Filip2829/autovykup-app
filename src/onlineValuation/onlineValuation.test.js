@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { approvedOffer, cleanPricing, cleanSubmission, offerText, validateVehicle } from '../../supabase/functions/_shared/onlineValuation.js';
+import { approvedOffer, cleanCustomerSubmission, cleanPricing, cleanSubmission, customerPhotoShots, customerQuestions, offerText, requiredRegistrationShot, validateContact, validateVehicle } from '../../supabase/functions/_shared/onlineValuation.js';
+import { extractCustomerVehicle, submitCustomerValuation } from '../../supabase/functions/_shared/customerValuationIntake.js';
 
 const valid={brand:'Morgan',model:'Plus Four',spz:'VETERAN 1',vin:'VF1FL000272669224',year:'',km:'',full_name:'Testovací zákazník',phone:'+420 777 000 000',email:'test@example.invalid',preferred_contact:'email'};
 test('všechny značky, ruční model a neobvyklá SPZ; neznámé technické údaje neblokují',()=>assert.deepEqual(validateVehicle(valid,true),[]));
@@ -19,3 +20,77 @@ test('šablona e-mailu používá jen schválenou cenu a vysvětluje nezávaznos
 const sql=readFileSync(new URL('../../supabase/migrations/20261027190000_online_valuations.sql',import.meta.url),'utf8');
 test('migrace omezuje RPC na service_role, soukromé fotografie a registrované pracovníky',()=>{assert.match(sql,/revoke all on function public\.valuation_action[\s\S]*from public,anon,authenticated/);assert.match(sql,/'valuation-photos','valuation-photos',false/);assert.match(sql,/enable row level security/);assert.match(sql,/for update skip locked/);});
 test('spotřeba tokenů, idempotentní podání, zámek převodu a ochrana souběhu jsou transakční',()=>{assert.match(sql,/t\.used_at is not null/);assert.match(sql,/t\.purpose='draft' and r\.submitted_at is not null/);assert.match(sql,/pg_advisory_xact_lock/);assert.match(sql,/r\.revision<>/);});
+
+test('nový formulář bere kontakt a stav, identitu od zákazníka nepřebírá', () => {
+  const { full_name, phone, email, preferred_contact } = valid;
+  assert.deepEqual(validateContact({ full_name, phone, email, preferred_contact }), []);
+  const data = cleanCustomerSubmission({ ...valid, damage: 'no', damage_description: 'stará poznámka', faults: 'yes', faults_description: 'Vibrace', customer_expected_price: '85000' });
+  assert.equal(data.vin, undefined);
+  assert.equal(data.brand, undefined);
+  assert.equal(data.spz, undefined);
+  assert.equal(data.damage_description, undefined);
+  assert.equal(data.faults_description, 'Vibrace');
+  assert.equal(data.customer_expected_price, 85000);
+  assert.deepEqual(Object.keys(customerQuestions), ['accident', 'damage', 'faults', 'keys', 'financed', 'vat']);
+  assert.ok(customerPhotoShots.includes(requiredRegistrationShot));
+  assert.ok(customerPhotoShots.includes('interior_rear'));
+  assert.ok(!customerPhotoShots.includes('seats') && !customerPhotoShots.includes('wheels'));
+});
+
+test('údaje Datové kostky doplňují TP, nájezd vyžaduje snímek tachometru', () => {
+  const customer = cleanCustomerSubmission({ ...valid, keys: 'yes', vat: 'no', equipment_description: 'Tažné zařízení' });
+  const document = { technicalParams: { vin: valid.vin, spz: '1AB 1234', model: 'Starší údaj z dokladu', transmission: 'Manuální', mileage: '12345' } };
+  const registry = { technicalParams: { brand: 'Renault', model: 'Clio', firstRegistration: '2019-04-04', fuel: 'Benzín', powerKw: '66' } };
+  const filled = extractCustomerVehicle(customer, document, registry, true);
+  assert.equal(filled.data.model, 'Clio');
+  assert.equal(filled.data.transmission, 'Manuální');
+  assert.equal(filled.data.year, 2019);
+  assert.equal(filled.data.km, 12345);
+  assert.equal(filled.technical.powerKw, '66');
+  assert.deepEqual(filled.technical.equipmentDetails, { twoKeys: 'yes', notes: 'Tažné zařízení' });
+  assert.equal(filled.technical.vatDeductible, 'no');
+  const fallback = extractCustomerVehicle(customer, document, null, false);
+  assert.equal(fallback.data.model, 'Starší údaj z dokladu');
+  assert.equal(fallback.data.km, null);
+  assert.equal(fallback.registry_available, false);
+});
+
+test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokončí přenos při opakování', async () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const registration = { id: '10000000-0000-4000-8000-000000000002', path: `${id}/10000000-0000-4000-8000-000000000003.jpg` };
+  let state = { submitted: false };
+  let payload;
+  let reads = 0;
+  let transfers = 0;
+  let readable = false;
+  const db = {
+    rpc(name, args) {
+      if (name === 'valuation_rate_limit') return { data: true };
+      if (args.p_payload) {
+        payload = args.p_payload;
+        state = { submitted: true, number: 'ON-1', car_id: 17 };
+      }
+      return { data: state };
+    },
+    storage: { from: () => ({ createSignedUrl: () => ({ data: { signedUrl: 'https://storage.example/registration.jpg' } }) }) },
+  };
+  const hooks = {
+    async readDocument() { reads++; return { registrationBackReadable: readable, technicalParams: { vin: valid.vin, brand: 'Renault', model: 'Clio' } }; },
+    async lookupRegistry() { throw new Error('Registr je nedostupný.'); },
+    async transfer(_db, { carId }) { transfers++; assert.equal(carId, 17); },
+  };
+  const submit = () => submitCustomerValuation(db, { id, hash: 'verified-hash', input: { ...valid, vin: 'CUSTOMER_PROVIDED' } }, hooks);
+  await assert.rejects(submit(), { code: 'registration_required' });
+  assert.equal(reads, 0);
+  state.registration = registration;
+  await assert.rejects(submit(), { code: 'registration_unreadable' });
+  assert.equal(payload, undefined);
+  readable = true;
+  assert.deepEqual(await submit(), { number: 'ON-1' });
+  assert.equal(payload.data.vin, valid.vin);
+  assert.equal(payload.registry_available, false);
+  assert.equal(payload.registration_id, registration.id);
+  assert.deepEqual(await submit(), { number: 'ON-1' });
+  assert.equal(reads, 2);
+  assert.equal(transfers, 2);
+});

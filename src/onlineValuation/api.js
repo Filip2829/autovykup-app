@@ -3,18 +3,29 @@ import { valuationScope } from './valuationScope.js';
 export async function valuationApi(action, payload = {}, { isTest = import.meta.env.MODE === 'valuation-test' } = {}) {
  const { functionName } = valuationScope(isTest);
  const { data, error } = await supabase.functions.invoke(functionName, { body: { action, ...payload } });
- if (error) { let message = error.message; try { message = (await error.context.json()).error || message; } catch { /* Network error has no response. */ } throw new Error(message); }
+ if (error) {
+  let detail;
+  try { detail = await error.context.json(); } catch { /* Network error has no response. */ }
+  throw Object.assign(new Error(detail?.error || error.message), { code: detail?.code });
+ }
  if (data?.error) throw new Error(data.error);
  return data;
 }
-export async function optimizePhoto(file) {
+export async function optimizePhoto(file, { document = false } = {}) {
  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 20000000) throw new Error('Vyberte JPEG, PNG nebo WebP do 20 MB. HEIC nejprve převeďte do JPEG.');
  const bitmap = await createImageBitmap(file);
  if (bitmap.width * bitmap.height > 60000000) { bitmap.close(); throw new Error('Fotografie má příliš vysoké rozlišení.'); }
- const ratio = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+ if (document && Math.min(bitmap.width, bitmap.height) < 600) {
+  bitmap.close();
+  throw new Error('Fotografie technického průkazu je příliš malá. Vyfoťte jej znovu zblízka a ostře.');
+ }
+ const ratio = Math.min(1, (document ? 2400 : 1800) / Math.max(bitmap.width, bitmap.height));
  const canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * ratio); canvas.height = Math.round(bitmap.height * ratio);
  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
- const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',0.82));
+ let blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',document ? 0.9 : 0.82));
+ if (document && blob?.size > 3145728) {
+  blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',0.82));
+ }
  if (!blob || blob.size > 3145728) throw new Error('Fotografii se nepodařilo zmenšit pod 3 MB.');
  return { blob, base64: await new Promise((resolve,reject) => { const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob); }) };
 }

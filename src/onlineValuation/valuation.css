@@ -112,6 +112,18 @@ body:has(.ov-public) {
 .ov .ov-actions > h2 { margin-right: auto; }
 .ov .ov-list-row { color: #18322e; }
 .ov .ov-list-row:not(:disabled):hover { background: #edf4ef !important; }
+.ov .ov-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ov .ov-shot-required {
+  grid-column: 1 / -1;
+  border-style: solid;
+  border-color: var(--ov-green);
+  background: #edf5ef;
+}
+.ov .ov-shot-required p { margin: 0; }
+.ov .ov-shot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ov .ov-registration-preview { width: min(100%, 360px); }
+.ov .ov-registration-preview img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
+.ov .ov-registration-preview span { display: none; }
 @media (max-width: 640px) {
   .app > section.ov { padding: 18px 12px; }
   .ov .ov-steps li { font-size: 14px; line-height: 1.45; }

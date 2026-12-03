@@ -1,9 +1,38 @@
 export const statuses = { new: 'Nová', in_progress: 'V řešení', awaiting_info: 'Čeká na doplnění', offer_sent: 'Nabídka odeslána', accepted: 'Nabídka přijata', declined: 'Nabídka odmítnuta', closed: 'Uzavřeno' };
-export const shots = { front: 'Pohled zepředu', rear: 'Pohled zezadu', left: 'Levý bok', right: 'Pravý bok', interior: 'Interiér', dashboard: 'Tachometr', cabin_dashboard: 'Celá palubní deska', engine: 'Motorový prostor', boot: 'Zavazadlový prostor', seats: 'Sedadla', wheels: 'Kola a pneumatiky', damage: 'Poškození', registration_front: 'Technický průkaz – přední strana', registration_back: 'Technický průkaz – zadní strana', other: 'Další snímky' };
+export const shots = { front: 'Pohled zepředu', rear: 'Pohled zezadu', left: 'Levý bok', right: 'Pravý bok', interior: 'Interiér – přední sedačky', interior_rear: 'Interiér – zadní sedačky', dashboard: 'Tachometr', cabin_dashboard: 'Celá palubní deska', engine: 'Motorový prostor', boot: 'Zavazadlový prostor', seats: 'Sedadla', wheels: 'Kola a pneumatiky', damage: 'Poškození', registration_front: 'Technický průkaz – přední strana', registration_back: 'Technický průkaz – zadní strana', other: 'Další snímky' };
 export const questions = { driveable: 'Je vozidlo pojízdné?', stk: 'Má platnou STK?', accident: 'Bylo havarované?', damage: 'Má viditelná poškození?', faults: 'Má známé technické závady?', serviced: 'Bylo pravidelně servisováno?', history: 'Má servisní knihu / elektronickou historii?', first_owner: 'Je po prvním majiteli?', tires: 'Má druhou sadu pneumatik?', keys: 'Má dva klíče?', financed: 'Je zatíženo úvěrem nebo leasingem?', vat: 'Je doložená možnost odpočtu DPH?' };
+export const requiredRegistrationShot = 'registration_back';
+export const basicValuationShots = ['front', 'rear', 'left', 'right', 'interior', 'interior_rear', 'dashboard', 'cabin_dashboard'];
+export const customerPhotoShots = [
+  requiredRegistrationShot, ...basicValuationShots, 'engine', 'boot', 'damage', 'registration_front', 'other',
+];
+export const customerQuestions = {
+  accident: 'Bylo vozidlo havarované?',
+  damage: 'Je vozidlo nyní poškozené?',
+  faults: questions.faults,
+  keys: questions.keys,
+  financed: questions.financed,
+  vat: 'Je možný odpočet DPH?',
+};
 export const supplementFields = { photos: 'Fotografie', vin: 'VIN', service_history: 'Servisní historie', damage_description: 'Informace o poškození', additional: 'Jiný údaj' };
 export const priceFields = { buy_estimate: 'Návrh výkupní ceny od', buy_estimate_max: 'Návrh výkupní ceny do', approved_price: 'Schválená nabídka od / konkrétní cena', approved_price_max: 'Schválená nabídka do (nepovinné)', sale_estimate: 'Předpokládaná prodejní cena', preparation_cost: 'Náklady na přípravu' };
 export function textValue(value, max = 2000) { return typeof value === 'string' ? value.trim().slice(0, max) : ''; }
+export function validateContact(data) {
+  const errors = [];
+  const phone = textValue(data.phone, 26);
+  const email = textValue(data.email, 255);
+  if (!textValue(data.full_name, 150)) errors.push('Vyplňte jméno a příjmení.');
+  if (!/^\+?[\d\s()-]{7,25}$/.test(phone) || (phone.match(/\d/g) || []).length < 7) errors.push('Zkontrolujte telefon.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) errors.push('Zkontrolujte e-mail.');
+  if (!['phone', 'email'].includes(data.preferred_contact)) errors.push('Vyberte preferovaný kontakt.');
+  return errors;
+}
+export function validateCustomerPrice(value) {
+  if (value !== '' && value != null && (!['number', 'string'].includes(typeof value) || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100000000)) {
+    return 'Zkontrolujte cenovou představu.';
+  }
+  return '';
+}
 export function validateVehicle(data, contact = false) {
   const errors = [];
   for (const key of ['brand', 'model']) if (!textValue(data[key], 80)) errors.push('Vyplňte značku a model.');
@@ -12,14 +41,23 @@ export function validateVehicle(data, contact = false) {
   if (!/^[A-HJ-NPR-Z0-9]{17}$/i.test(String(data.vin || '').trim())) errors.push('VIN musí mít 17 znaků bez I, O a Q; případně jej nechte prázdný.');
   if (data.year !== '' && data.year != null && (!Number.isInteger(Number(data.year)) || Number(data.year) < 1886 || Number(data.year) > new Date().getFullYear() + 1)) errors.push('Zkontrolujte rok první registrace.');
   if (data.km !== '' && data.km != null && (!Number.isInteger(Number(data.km)) || Number(data.km) < 0 || Number(data.km) > 5000000)) errors.push('Zkontrolujte nájezd kilometrů.');
-  if (data.customer_expected_price !== '' && data.customer_expected_price != null && (!Number.isFinite(Number(data.customer_expected_price)) || Number(data.customer_expected_price) < 0 || Number(data.customer_expected_price) > 100000000)) errors.push('Zkontrolujte cenovou představu.');
-  if (contact) {
-    if (!textValue(data.full_name, 150)) errors.push('Vyplňte jméno a příjmení.');
-    if (!/^\+?[\d\s()-]{7,25}$/.test(data.phone || '') || (data.phone.match(/\d/g) || []).length < 7) errors.push('Zkontrolujte telefon.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email || '') || data.email.length > 254) errors.push('Zkontrolujte e-mail.');
-    if (!['phone', 'email'].includes(data.preferred_contact)) errors.push('Vyberte preferovaný kontakt.');
+  errors.push(validateCustomerPrice(data.customer_expected_price));
+  if (contact) errors.push(...validateContact(data));
+  return [...new Set(errors.filter(Boolean))];
+}
+export function cleanCustomerSubmission(input) {
+  const data = Object.fromEntries(
+    Object.keys(customerQuestions).map(key => [key, ['yes', 'no'].includes(input[key]) ? input[key] : 'unknown'])
+  );
+  for (const [key, length] of Object.entries({
+    full_name: 150, phone: 25, email: 254, preferred_contact: 5, equipment_description: 2000, additional: 2000,
+  })) data[key] = textValue(input[key], length);
+  for (const key of ['accident', 'damage', 'faults']) {
+    if (data[key] === 'yes') data[key + '_description'] = textValue(input[key + '_description']);
   }
-  return [...new Set(errors)];
+  data.customer_expected_price = input.customer_expected_price == null || input.customer_expected_price === '' ? null : Number(input.customer_expected_price);
+  data.privacy_version = '2026-10-27';
+  return data;
 }
 export function cleanSubmission(input) {
   const result = {};

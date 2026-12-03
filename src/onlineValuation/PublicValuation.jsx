@@ -1,83 +1,256 @@
 import { useEffect, useRef, useState } from 'react';
 import { CarFront, Camera, CheckCircle2, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
-import { questions, shots, supplementFields, validateVehicle } from '../../supabase/functions/_shared/onlineValuation.js';
+import {
+  basicValuationShots, customerPhotoShots, customerQuestions, requiredRegistrationShot,
+  shots, supplementFields, validateContact, validateCustomerPrice,
+} from '../../supabase/functions/_shared/onlineValuation.js';
 import { optimizePhoto, valuationApi } from './api.js';
 import './valuation.css';
 
-const brands = ['Abarth','Alfa Romeo','Alpine','Aston Martin','Audi','Bentley','BMW','BYD','Cadillac','Chevrolet','Chrysler','Citroën','Cupra','Dacia','Daewoo','Daihatsu','Dodge','DS','Ferrari','Fiat','Ford','Honda','Hyundai','Infiniti','Isuzu','Iveco','Jaguar','Jeep','Kia','Lada','Lamborghini','Land Rover','Lexus','Lotus','Maserati','Mazda','Mercedes-Benz','MG','Mini','Mitsubishi','Nissan','Opel','Peugeot','Polestar','Porsche','Renault','Rolls-Royce','Rover','Saab','Seat','Smart','SsangYong','Subaru','Suzuki','Škoda','Tesla','Toyota','Volkswagen','Volvo'];
-const models = { Renault:['Arkana','Austral','Captur','Clio','Espace','Kadjar','Kangoo','Koleos','Laguna','Master','Megane','Scénic','Symbioz','Trafic','Twingo','Zoe'], Dacia:['Bigster','Duster','Jogger','Logan','Lodgy','Dokker','Sandero','Spring'], Škoda:['Citigo','Fabia','Scala','Octavia','Superb','Kamiq','Karoq','Kodiaq','Enyaq','Elroq'], Volkswagen:['Golf','Passat','Polo','Tiguan','Touran','Touareg','Transporter','Caddy','ID.3','ID.4'], Ford:['Fiesta','Focus','Mondeo','Kuga','Puma','Transit'], Toyota:['Yaris','Corolla','Auris','Avensis','RAV4','C-HR'], Hyundai:['i10','i20','i30','Tucson','Kona','Santa Fe'] };
-const answerLabels = {yes:'Ano',no:'Ne',unknown:'Nevím'};
-function Field({label,children}) { return <label className="ov-field"><span>{label}</span>{children}</label>; }
-function Captcha({onToken}) {
- const ref=useRef(null);
- useEffect(()=>{
-  const key=import.meta.env.VITE_VALUATION_TURNSTILE_SITE_KEY;if(!key)return;
-  let widget;let cancelled=false;
-  const render=()=>{if(!cancelled&&window.turnstile)widget=window.turnstile.render(ref.current,{sitekey:key,callback:onToken,'expired-callback':()=>onToken('')});};
-  const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.onload=render;document.head.appendChild(script);
-  return()=>{cancelled=true;if(widget!=null)window.turnstile?.remove(widget);script.remove();};
- },[onToken]);
- return <div ref={ref}/>;
+const steps = ['Kontakt', 'Fotografie vozu', 'Stav a historie'];
+const answerLabels = { yes: 'Ano', no: 'Ne', unknown: 'Nevím' };
+const descriptionLabels = { accident: 'Popis havárie', damage: 'Popis současného poškození', faults: 'Popis technických závad' };
+const missingRegistration = 'Přidejte čitelnou fotografii zadní strany technického průkazu.';
+
+function Field({ label, children }) {
+  return <label className="ov-field"><span>{label}</span>{children}</label>;
 }
-export function PhotoPicker({photos,setPhotos}) {
- const [error,setError]=useState('');const [working,setWorking]=useState(false);
- async function add(files,shot) {
-  setWorking(true);setError('');
-  try {if(photos.length+files.length>24)throw new Error('Nejvýše 24 fotografií.');const next=[];for(const file of files){const p=await optimizePhoto(file);next.push({...p,shot,id:crypto.randomUUID()});}setPhotos([...photos,...next]);}catch(e){setError(e.message);}finally{setWorking(false);}
- }
- async function remove(p){setError('');setWorking(true);try{if(p.uploaded)await valuationApi('remove_photo',{...p.session,photo_id:p.uploadId});setPhotos(photos.filter(x=>x.id!==p.id));}catch(e){setError(e.message);}finally{setWorking(false);}}
- return <><p>Fotografujte za denního světla. Každý bok zachyťte celý. Vynechte osoby a osobní doklady, například občanský průkaz. U technického průkazu zakryjte osobní údaje majitele; VIN a technické údaje ponechte čitelné. Základní snímky nám pomohou nabídku zpřesnit.</p>
- <div className="ov-shots">{Object.entries(shots).map(([key,label],i)=><div className="ov-shot" key={key}><Camera size={28}/><strong>{label}</strong><small>{i<7?'Doporučený základní snímek':'Doplňkový snímek'} · {photos.filter(p=>p.shot===key).length} ks</small><label className="ov-upload">Vybrat fotografie<input disabled={working} aria-label={`Vybrat: ${label}`} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{add([...e.target.files],key);e.target.value='';}}/></label><label className="ov-upload">Vyfotit<input disabled={working} aria-label={`Vyfotit: ${label}`} type="file" accept="image/*" capture="environment" onChange={e=>{add([...e.target.files],key);e.target.value='';}}/></label></div>)}</div>
- {working&&<p role="status">Zmenšuji fotografie…</p>}{error&&<p role="alert" className="ov-error">{error}</p>}
- <div className="ov-previews">{photos.map(p=><PhotoPreview key={p.id} photo={p} onRemove={()=>remove(p)}/>)}</div>
- <p className="ov-hint">JPEG, PNG nebo WebP do 20 MB. Fotografie před odesláním zmenšíme a převedeme na JPEG bez původních metadat. Chybějící snímky lze doplnit později.</p></>;
+
+function Captcha({ onToken }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const key = import.meta.env.VITE_VALUATION_TURNSTILE_SITE_KEY;
+    if (!key) return;
+    let widget;
+    let cancelled = false;
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.onload = () => {
+      if (!cancelled && window.turnstile) {
+        widget = window.turnstile.render(ref.current, { sitekey: key, callback: onToken, 'expired-callback': () => onToken('') });
+      }
+    };
+    document.head.appendChild(script);
+    return () => { cancelled = true; if (widget != null) window.turnstile?.remove(widget); script.remove(); };
+  }, [onToken]);
+  return <div ref={ref} />;
 }
-function PhotoPreview({photo,onRemove}) {
- const ref=useRef(null);
- useEffect(()=>{const u=URL.createObjectURL(photo.blob);ref.current.src=u;return()=>URL.revokeObjectURL(u);},[photo.blob]);
- return <div><img ref={ref} alt={shots[photo.shot]}/><span>{shots[photo.shot]}</span><button type="button" onClick={onRemove}>Odstranit</button></div>;
+
+export function PhotoPicker({ photos, setPhotos, requireRegistration = false }) {
+  const [error, setError] = useState('');
+  const [working, setWorking] = useState(false);
+
+  async function add(files, shot) {
+    if (!files.length) return;
+    setWorking(true);
+    setError('');
+    try {
+      if (photos.length + files.length > 24) throw new Error('Nejvýše 24 fotografií.');
+      const next = [];
+      for (const file of files) {
+        const photo = await optimizePhoto(file, { document: shot.startsWith('registration_') });
+        next.push({ ...photo, shot, id: crypto.randomUUID() });
+      }
+      setPhotos(current => [...current, ...next]);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function remove(photo) {
+    setError('');
+    setWorking(true);
+    try {
+      if (photo.uploaded) await valuationApi('remove_photo', { ...photo.session, photo_id: photo.uploadId });
+      setPhotos(current => current.filter(item => item.id !== photo.id));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return <>
+    <p>Vyfoťte vůz za denního světla a zachyťte celý každý bok. Na technickém průkazu ponechte čitelné VIN v poli E a technické údaje. Jméno a adresu majitele zakryjte.</p>
+    <div className="ov-shots">
+      {customerPhotoShots.map(shot => {
+        const required = requireRegistration && shot === requiredRegistrationShot;
+        const added = photos.filter(photo => photo.shot === shot);
+        const disabled = working || (required && added.length > 0);
+        const onChange = event => {
+          add([...event.target.files], shot);
+          event.target.value = '';
+        };
+        return <div className={required ? 'ov-shot ov-shot-required' : 'ov-shot'} key={shot}>
+          <Camera size={24} aria-hidden="true" />
+          <strong>{shots[shot]}</strong>
+          <small>{required ? 'Povinná fotografie' : basicValuationShots.includes(shot) ? 'Doporučeno' : 'Nepovinné'} · {added.length} ks</small>
+          {required && <p className="ov-hint">Vyfoťte celou zadní stranu ostře, bez odlesků a se čitelným VIN. Čitelnost zkontrolujeme při odeslání.</p>}
+          <div className="ov-shot-actions">
+            <label className="ov-upload">Vybrat fotografii<input disabled={disabled} aria-label={'Vybrat: ' + shots[shot]} type="file" accept="image/jpeg,image/png,image/webp" multiple={!required} onChange={onChange} /></label>
+            <label className="ov-upload">Vyfotit<input disabled={disabled} aria-label={'Vyfotit: ' + shots[shot]} type="file" accept="image/*" capture="environment" onChange={onChange} /></label>
+          </div>
+          {required && added.map(photo => <div className="ov-registration-preview" key={photo.id}><PhotoPreview photo={photo} onRemove={() => remove(photo)} disabled={working} /></div>)}
+        </div>;
+      })}
+    </div>
+    {working && <p role="status">Připravuji fotografie…</p>}
+    {error && <p role="alert" className="ov-error">{error}</p>}
+    <div className="ov-previews">
+      {photos.filter(photo => !requireRegistration || photo.shot !== requiredRegistrationShot).map(photo =>
+        <PhotoPreview key={photo.id} photo={photo} onRemove={() => remove(photo)} disabled={working} />
+      )}
+    </div>
+    <p className="ov-hint">JPEG, PNG nebo WebP do 20 MB. Fotografie před odesláním zmenšíme a odstraníme z nich původní metadata.</p>
+  </>;
 }
-async function uploadPhotos(session,photos,onProgress) {
- for(let i=0;i<photos.length;i++){const p=photos[i];if(!p.uploaded){const result=await valuationApi('upload',{...session,shot:p.shot,base64:p.base64});p.uploaded=true;p.uploadId=result.id;p.session=session;}onProgress(Math.round((i+1)/photos.length*100));}
+
+function PhotoPreview({ photo, onRemove, disabled }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(photo.blob);
+    ref.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [photo.blob]);
+  return <div>
+    <img ref={ref} alt={shots[photo.shot]} />
+    <span>{shots[photo.shot]}</span>
+    <button type="button" disabled={disabled} onClick={onRemove}>Odstranit</button>
+  </div>;
 }
+
+async function uploadPhotos(session, photos, onProgress) {
+  for (let i = 0; i < photos.length; i++) {
+    const photo = photos[i];
+    if (!photo.uploaded) {
+      const result = await valuationApi('upload', { ...session, shot: photo.shot, base64: photo.base64 });
+      Object.assign(photo, { uploaded: true, uploadId: result.id, session });
+    }
+    onProgress(Math.round((i + 1) / photos.length * 100));
+  }
+}
+
 export default function PublicValuation() {
- const [data,setData]=useState(()=>{try{const saved=JSON.parse(sessionStorage.getItem('ov-draft')||'null');return saved?.expires>Date.now()?saved.data:{preferred_contact:'phone'};}catch{return {preferred_contact:'phone'};}});
- const [step,setStep]=useState(0);const [photos,setPhotos]=useState([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [progress,setProgress]=useState(0);const [success,setSuccess]=useState('');const [captcha,setCaptcha]=useState('');const session=useRef(null);const lock=useRef(false);
- const update=(key,value)=>setData(d=>({...d,[key]:value}));
- useEffect(()=>{const safe=Object.fromEntries(['brand','model','year','km','fuel','engine','transmission','drive'].map(k=>[k,data[k]||'']));try{sessionStorage.setItem('ov-draft',JSON.stringify({data:{...safe,preferred_contact:'phone'},expires:Date.now()+86400000}));}catch{/* Private browsing can disable storage. */}},[data]);
- function next(){const errors=step===0?validateVehicle(data):[];setError(errors.join(' '));if(!errors.length){setStep(step+1);window.scrollTo(0,0);}}
- async function submit(e) {
-  e.preventDefault();if(lock.current)return;const errors=validateVehicle(data,true);if(errors.length){setError(errors.join(' '));return;}
-  lock.current=true;setBusy(true);setError('');
-  try {
-   if(!session.current)session.current=await valuationApi('begin',{honeypot:data.website||'',captcha});
-   await uploadPhotos(session.current,photos,setProgress);
-   const result=await valuationApi('submit',{...session.current,data});setSuccess(result.number);sessionStorage.removeItem('ov-draft');setPhotos([]);
-  }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
- }
- const input=(key,label,type='text',extra={})=><Field key={key} label={label}><input type={type} value={data[key]??''} onChange={e=>update(key,e.target.value)} {...extra}/></Field>;
- const select=(key,label,options)=><Field key={key} label={label}><select value={data[key]||''} onChange={e=>update(key,e.target.value)}><option value="">Nevím / neuvedeno</option>{options.map(x=><option key={x}>{x}</option>)}</select></Field>;
- const missing=Object.keys(shots).slice(0,7).filter(key=>!photos.some(p=>p.shot===key));
- return <main className="ov-public ov"><header className="ov-brand"><CarFront/><div><strong>Opportunity</strong><span>Online nacenění vozidla</span></div><ShieldCheck/></header>
- {success?<section className="ov-panel ov-success"><CheckCircle2 size={48}/><h1>Děkujeme za odeslání žádosti</h1><p>Vaše vozidlo posoudíme a budeme Vás kontaktovat s orientační nabídkou.</p><strong>Číslo poptávky: {success}</strong></section>:<>
- <div className="ov-intro"><span>VÝKUP VOZŮ VŠECH ZNAČEK</span><h1>Kolik může stát Vaše auto?</h1><p>Pár údajů a fotografií nám pomůže připravit orientační nabídku. Zabere to přibližně 5 minut.</p></div>
- <ol className="ov-steps" aria-label="Průběh formuláře">{['Vozidlo','Stav a historie','Fotografie','Kontakt a odeslání'].map((label,i)=><li key={label} aria-current={i===step?'step':undefined} className={i<=step?'active':''}><b>{i+1}</b><span>{label}</span></li>)}</ol>
- <form className="ov-panel" onSubmit={submit} noValidate><fieldset disabled={busy}><h2>{['Vaše vozidlo','Stav a historie','Ukažte nám vozidlo','Kontakt a kontrola žádosti'][step]}</h2><p className="ov-hint">* Povinné údaje. Technické údaje, které neznáte, můžete vynechat.</p>
- {step===0&&<div className="ov-grid">{input('spz','Registrační značka (SPZ) *','text',{maxLength:24})}{input('vin','VIN *','text',{maxLength:17,required:true})}
- <Field label="Značka *"><input list="ov-brands" value={data.brand||''} maxLength={80} onChange={e=>update('brand',e.target.value)} placeholder="Vyhledejte nebo napište vlastní"/><datalist id="ov-brands">{brands.map(x=><option key={x} value={x}/>)}</datalist></Field>
- <Field label="Model *"><input list="ov-models" value={data.model||''} maxLength={80} onChange={e=>update('model',e.target.value)} placeholder="Vyhledejte nebo napište vlastní"/><datalist id="ov-models">{(models[data.brand]||[]).map(x=><option key={x} value={x}/>)}</datalist></Field>
- {input('year','Rok první registrace','number',{min:1886,max:new Date().getFullYear()+1})}{input('km','Aktuální nájezd (km)','number',{min:0,step:1})}{select('fuel','Palivo',['Benzín','Nafta','LPG','CNG','Hybrid','Plug-in hybrid','Elektro','Jiné'])}{input('engine','Motorizace (např. 1.3 TCe 103 kW)')}{select('transmission','Převodovka',['Manuální','Automatická'])}{select('drive','Pohon',['Přední','Zadní','4×4'])}</div>}
- {step===1&&<><div className="ov-questions">{Object.entries(questions).map(([key,label])=><div key={key}><div className="ov-question"><span>{label}</span><div className="ov-answers">{Object.entries(answerLabels).map(([value,text])=><button key={value} type="button" aria-pressed={(data[key]||'unknown')===value} onClick={()=>update(key,value)}>{text}</button>)}</div></div>{['accident','damage','faults'].includes(key)&&data[key]==='yes'&&input(key+'_description','Stručný popis (nepovinné)')}{key==='vat'&&<small>Jde o Vaše tvrzení. Možnost odpočtu DPH ověříme podle dokladů.</small>}</div>)}</div><div className="ov-grid">{select('owner','Majitel vozidla',['Soukromá osoba','Firma'])}{input('last_service','Poslední servis – datum nebo nájezd')}{input('customer_expected_price','Vaše cenová představa (Kč)','number',{min:0})}</div><Field label="Popis výbavy (nepovinné)"><textarea maxLength={2000} value={data.equipment_description||''} onChange={e=>update('equipment_description',e.target.value)} placeholder="Např. navigace, vyhřívaná sedadla, parkovací kamera, tempomat, tažné zařízení…"/></Field><Field label="Další informace"><textarea maxLength={2000} value={data.additional||''} onChange={e=>update('additional',e.target.value)}/></Field></>}
- {step===2&&<><PhotoPicker photos={photos} setPhotos={setPhotos}/>{missing.length>0&&<p className="ov-warning">Zatím chybí: {missing.map(k=>shots[k]).join(', ')}. Žádost můžete odeslat i bez nich.</p>}</>}
- {step===3&&<><div className="ov-grid">{input('full_name','Jméno a příjmení *','text',{autoComplete:'name'})}{input('phone','Telefon *','tel',{autoComplete:'tel'})}{input('email','E-mail *','email',{autoComplete:'email'})}<Field label="Preferovaný kontakt *"><select value={data.preferred_contact||'phone'} onChange={e=>update('preferred_contact',e.target.value)}><option value="phone">Telefon</option><option value="email">E-mail</option></select></Field></div>
- <div className="ov-review"><h3>Souhrn žádosti</h3><p><strong>{data.brand} {data.model}</strong> · {data.spz} · {data.year||'rok neuveden'} · {data.km||'nájezd neuveden'} km</p><details><summary>Zkontrolovat všechny údaje</summary><dl>{Object.entries(data).filter(([k,v])=>v&&!['website'].includes(k)).map(([k,v])=><div key={k}><dt>{questions[k]||({spz:'SPZ',vin:'VIN',brand:'Značka',model:'Model',year:'Rok',km:'Nájezd',fuel:'Palivo',engine:'Motorizace',transmission:'Převodovka',drive:'Pohon',owner:'Majitel',last_service:'Poslední servis',customer_expected_price:'Cenová představa',full_name:'Jméno',phone:'Telefon',email:'E-mail',preferred_contact:'Kontakt',equipment_description:'Popis výbavy',additional:'Další informace',accident_description:'Havárie',damage_description:'Poškození',faults_description:'Závady'}[k])||k}</dt><dd>{answerLabels[v]||({phone:'Telefon',email:'E-mail'}[v])||String(v)}</dd></div>)}</dl></details><p>{photos.length} fotografií{missing.length>0?` · chybí ${missing.map(k=>shots[k]).join(', ')}`:''}</p><button type="button" onClick={()=>setStep(0)}>Upravit údaje vozidla</button><button type="button" onClick={()=>setStep(1)}>Upravit stav</button><button type="button" onClick={()=>setStep(2)}>Upravit fotografie</button></div>
- <PrivacyInfo/><label className="ov-trap" aria-hidden="true">Web<input tabIndex={-1} autoComplete="off" value={data.website||''} onChange={e=>update('website',e.target.value)}/></label><Captcha onToken={setCaptcha}/></>}
- {error&&<p className="ov-error" role="alert">{error}</p>}{busy&&<div role="status"><p>Odesílání… {progress}% fotografií</p><progress max={100} value={progress}/></div>}
- <div className="ov-actions">{step>0&&<button type="button" onClick={()=>{setStep(step-1);setError('');}}><ChevronLeft size={18}/>Zpět</button>}{step<3?<button type="button" className="primary" onClick={next}>Pokračovat<ChevronRight size={18}/></button>:<button type="submit" className="primary">{busy?'Odesílání…':'Odeslat žádost o nacenění'}</button>}</div>
- </fieldset></form><p className="ov-footer">Orientační nabídka bude potvrzena po osobní prohlídce. Odeslání žádosti Vás k prodeji nezavazuje.</p></>}
- </main>;
+  const [data, setData] = useState({ preferred_contact: 'phone' });
+  const [step, setStep] = useState(0);
+  const [photos, setPhotos] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [reading, setReading] = useState(false);
+  const [success, setSuccess] = useState('');
+  const [captcha, setCaptcha] = useState('');
+  const session = useRef(null);
+  const lock = useRef(false);
+  const requiredPhoto = photos.some(photo => photo.shot === requiredRegistrationShot);
+  const update = (key, value) => setData(current => ({ ...current, [key]: value }));
+
+  function goTo(nextStep) {
+    setStep(nextStep);
+    setError('');
+    window.scrollTo(0, 0);
+  }
+
+  function next() {
+    const errors = step === 0 ? validateContact(data) : requiredPhoto ? [] : [missingRegistration];
+    if (errors.length) setError(errors.join(' '));
+    else goTo(step + 1);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (lock.current) return;
+    if (step < steps.length - 1) { next(); return; }
+    const contactErrors = validateContact(data);
+    if (contactErrors.length || !requiredPhoto) {
+      goTo(contactErrors.length ? 0 : 1);
+      setError(contactErrors.length ? contactErrors.join(' ') : missingRegistration);
+      return;
+    }
+    const priceError = validateCustomerPrice(data.customer_expected_price);
+    if (priceError) { setError(priceError); return; }
+
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setReading(false);
+    try {
+      if (!session.current) session.current = await valuationApi('begin', { honeypot: data.website || '', captcha });
+      await uploadPhotos(session.current, photos, setProgress);
+      setReading(true);
+      const result = await valuationApi('submit', { ...session.current, data });
+      setSuccess(result.number);
+      setPhotos([]);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (e.code === 'registration_required' || e.code === 'registration_unreadable') goTo(1);
+      setError(e.message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  const input = (key, label, type, attributes = {}) => (
+    <Field label={label}><input type={type} value={data[key] ?? ''} onChange={event => update(key, event.target.value)} {...attributes} /></Field>
+  );
+  const description = (key, label, placeholder) => (
+    <Field label={label}><textarea maxLength={2000} value={data[key] || ''} placeholder={placeholder} onChange={event => update(key, event.target.value)} /></Field>
+  );
+  return <main className="ov-public ov">
+    <header className="ov-brand"><CarFront /><div><strong>Opportunity</strong><span>Online nacenění vozidla</span></div><ShieldCheck /></header>
+    {success ? <section className="ov-panel ov-success">
+      <CheckCircle2 size={48} /><h1>Děkujeme za odeslání žádosti</h1>
+      <p>Vaše vozidlo posoudíme a budeme Vás kontaktovat s orientační nabídkou.</p>
+      <strong>Číslo poptávky: {success}</strong>
+    </section> : <>
+      <div className="ov-intro"><h1>Kolik může stát Vaše auto?</h1><p>Připravte si fotografie vozu a technický průkaz. Údaje o vozidle načteme z dokladu.</p></div>
+      <ol className="ov-steps" aria-label="Průběh formuláře">{steps.map((label, index) =>
+        <li key={label} aria-current={index === step ? 'step' : undefined} className={index <= step ? 'active' : ''}><b>{index + 1}</b><span>{label}</span></li>
+      )}</ol>
+      <form className="ov-panel" onSubmit={submit} noValidate>
+        <fieldset disabled={busy}>
+          <h2>{steps[step]}</h2>
+          {step === 0 && <div className="ov-grid">
+            {input('full_name', 'Jméno a příjmení *', 'text', { autoComplete: 'name', maxLength: 150, required: true })}
+            {input('phone', 'Telefon *', 'tel', { autoComplete: 'tel', maxLength: 25, required: true })}
+            {input('email', 'E-mail *', 'email', { autoComplete: 'email', maxLength: 254, required: true })}
+            <Field label="Preferovaný kontakt"><select value={data.preferred_contact} onChange={event => update('preferred_contact', event.target.value)}><option value="phone">Telefon</option><option value="email">E-mail</option></select></Field>
+          </div>}
+          {step === 1 && <PhotoPicker photos={photos} setPhotos={setPhotos} requireRegistration />}
+          {step === 2 && <>
+            <div className="ov-questions">{Object.entries(customerQuestions).map(([key, label]) => <div key={key}>
+              <div className="ov-question"><span id={'ov-question-' + key}>{label}</span><div className="ov-answers" role="group" aria-labelledby={'ov-question-' + key}>
+                {Object.entries(answerLabels).map(([value, answer]) => <button key={value} type="button" aria-pressed={(data[key] || 'unknown') === value} onClick={() => update(key, value)}>{answer}</button>)}
+              </div></div>
+              {data[key] === 'yes' && descriptionLabels[key] && description(key + '_description', descriptionLabels[key] + ' (nepovinné)')}
+            </div>)}</div>
+            {input('customer_expected_price', 'Vaše cenová představa (Kč)', 'number', { min: 0 })}
+            {description('equipment_description', 'Popis výbavy (nepovinné)', 'Např. navigace, parkovací kamera nebo tažné zařízení')}
+            {description('additional', 'Další informace (nepovinné)')}
+            <PrivacyInfo />
+            <label className="ov-trap" aria-hidden="true">Web<input tabIndex={-1} autoComplete="off" value={data.website || ''} onChange={event => update('website', event.target.value)} /></label>
+            <Captcha onToken={setCaptcha} />
+          </>}
+          {error && <p className="ov-error" role="alert">{error}</p>}
+          {busy && <div role="status">
+            <p>{reading ? 'Čteme technický průkaz a načítáme údaje vozidla…' : 'Odesíláme fotografie… ' + progress + ' %'}</p>
+            {reading ? <progress /> : <progress max={100} value={progress} />}
+          </div>}
+          <div className="ov-actions">
+            {step > 0 && <button type="button" onClick={() => goTo(step - 1)}><ChevronLeft size={18} />Zpět</button>}
+            {step < 2 ? <button type="button" className="primary" onClick={next}>Pokračovat<ChevronRight size={18} /></button>
+              : <button type="submit" className="primary">Odeslat žádost o nacenění</button>}
+          </div>
+        </fieldset>
+      </form>
+      <p className="ov-footer">Orientační nabídku potvrdíme po osobní prohlídce. Odeslání žádosti Vás k prodeji nezavazuje.</p>
+    </>}
+  </main>;
 }
-function PrivacyInfo(){return <details className="ov-privacy"><summary>Jak zpracováváme Vaše osobní údaje</summary><p>Správcem je Opportunity s.r.o. Údaje a fotografie zpracováváme pro vyřízení Vaší žádosti a přípravu nabídky, tedy pro kroky před uzavřením smlouvy na Vaši žádost (čl. 6 odst. 1 písm. b GDPR). Odesláním neudělujete marketingový souhlas.</p><p>Údaje zpřístupníme oprávněným pracovníkům a poskytovatelům hostingu, databáze a doručování e-mailů. Neprovádíme automatizované rozhodování o výkupní ceně. Máte právo na přístup, opravu, výmaz, omezení zpracování a v příslušných případech přenositelnost i podání stížnosti u ÚOOÚ.</p><p>V případě dotazů nebo uplatnění svých práv využijte <a href="https://opportunity.renault.cz/o-nas/kontakty-brno-lisen/" target="_blank" rel="noreferrer">kontakty provozovatele</a>.</p></details>;}
+function PrivacyInfo(){return <details className="ov-privacy"><summary>Jak zpracováváme Vaše osobní údaje</summary><p>Správcem je Opportunity s.r.o. Údaje a fotografie zpracováváme pro vyřízení Vaší žádosti a přípravu nabídky, tedy pro kroky před uzavřením smlouvy na Vaši žádost (čl. 6 odst. 1 písm. b GDPR). Odesláním neudělujete marketingový souhlas.</p><p>Údaje zpřístupníme oprávněným pracovníkům a poskytovatelům hostingu, databáze, čtení technických dokladů a doručování e-mailů. Neprovádíme automatizované rozhodování o výkupní ceně. Máte právo na přístup, opravu, výmaz, omezení zpracování a v příslušných případech přenositelnost i podání stížnosti u ÚOOÚ.</p><p>V případě dotazů nebo uplatnění svých práv využijte <a href="https://opportunity.renault.cz/o-nas/kontakty-brno-lisen/" target="_blank" rel="noreferrer">kontakty provozovatele</a>.</p></details>;}
 export function CustomerValuationLink(){
  const [session]=useState(()=>{const [id,token]=window.location.hash.slice(1).split('/');return {id,token};});const [result,setResult]=useState(null);const [data,setData]=useState({});const [photos,setPhotos]=useState([]);const [error,setError]=useState('');const [done,setDone]=useState(false);const [busy,setBusy]=useState(false);const [progress,setProgress]=useState(0);const lock=useRef(false);
  useEffect(()=>{document.querySelector('meta[name="referrer"]')?.setAttribute('content','no-referrer');let active=true;valuationApi('public_read',session).then(r=>{if(active)setResult(r);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[session]);

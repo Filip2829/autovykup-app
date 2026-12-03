@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.106.1';
-import { cleanPricing, cleanSubmission, shots, textValue, validateVehicle } from '../_shared/onlineValuation.js';
+import { cleanPricing, shots, textValue } from '../_shared/onlineValuation.js';
 import { convertValuation } from '../_shared/valuationConversion.js';
 import { manualValuationAccess } from '../_shared/manualValuationAccess.js';
+import { CustomerValuationError, submitCustomerValuation } from '../_shared/customerValuationIntake.js';
 
 // Live manual intake. Email operations are absent from this endpoint.
 const allowedOrigins = new Set([
@@ -15,6 +16,11 @@ const encoder = new TextEncoder();
 const hash = async(value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 async function rpc(name: string,args = {}) {const {data,error}=await db.rpc(name,args);if(error)throw new Error(error.message);return data;}
 async function action(name: string,id: string,actor: string|null,h: string,p = {}) {return rpc('valuation_action',{p_action:name,p_id:id,p_actor:actor,p_hash:h,p});}
+async function invoke(name: string, body: Record<string, unknown>, timeout: number) {
+ const { data, error } = await db.functions.invoke(name, { body, signal: AbortSignal.timeout(timeout) });
+ if (error || !data || data.error) throw new Error('Služba neodpověděla.');
+ return data;
+}
 async function boundedJson(req: Request) {
  const limit=4500000;if(Number(req.headers.get('content-length'))>limit)throw new Error('Požadavek je příliš velký.');
  const reader=req.body?.getReader();if(!reader)throw new Error('Chybí data.');let size=0;const parts: Uint8Array[]=[];
@@ -77,12 +83,20 @@ Deno.serve(async(req: Request)=>{
    return reply({removed:true});
   }
   if(name==='submit'){
-   const errors=validateVehicle(b.data||{},true);if(errors.length)throw new Error(errors.join(' '));
-   return reply(await rpc('valuation_manual_submit',{p_id:b.id,p_hash:h,p_data:cleanSubmission(b.data),p_retention_days:180}));
+   return reply(await submitCustomerValuation(db,{id:b.id,hash:h,input:b.data||{}},{
+    readDocument: (url: string, odometerUrl: string) => invoke('analyze-vehicle-technical-data', {
+     technicalCardPhotos:[url], vehiclePhotos:odometerUrl?[odometerUrl]:[],
+     readTechnicalCardVin:true, verifyRegistrationBack:true,
+    }, 35000),
+    lookupRegistry: (vin: string) => invoke('fetch-vehicle-registry-data', { vin }, 8000),
+   }));
   }
   if(name==='save')return reply(await action(name,b.id,actor,h,{pricing:cleanPricing(b.pricing||{}),status:b.status,assigned_to:b.assigned_to,revision:b.revision}));
   if(name==='note'){if(!textValue(b.body))throw new Error('Poznámka je prázdná.');return reply(await action(name,b.id,actor,h,{body:textValue(b.body,4000),note_id:b.note_id}));}
   if(name==='convert')return reply(await convertValuation(db,{id:b.id,actor,username,revision:b.revision}));
   return reply({error:'Neznámá operace.'},400);
- }catch(e){return reply({error:String(e instanceof Error?e.message:'Operaci se nepodařilo dokončit.').slice(0,500)},400);}
+ }catch(e){
+  if(e instanceof CustomerValuationError)return reply({error:e.message,code:e.code},e.status);
+  return reply({error:String(e instanceof Error?e.message:'Operaci se nepodařilo dokončit.').slice(0,500)},400);
+ }
 });
