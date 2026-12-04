@@ -95,11 +95,6 @@ export default function VehicleChecklist({
 
       <h2>Dokumenty vozidla</h2>
 
-      <p>
-        Nahrajte CEBIA, technický průkaz nebo další podklady. Stejné dokumenty
-        lze následně použít pro AI doplnění technických údajů.
-      </p>
-
       <div className="documentActionRow">
         <button className="primary" onClick={openVehicleDocumentModal}>
           + Přidat dokument

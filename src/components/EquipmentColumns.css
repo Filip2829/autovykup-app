@@ -1,13 +1,10 @@
-.vehicleEquipmentGroups.equipmentColumns,
-.listingEquipment .equipmentColumns {
+.vehicleEquipmentGroups.equipmentColumns {
+  --equipment-columns: 3;
   display: grid;
   grid-template-columns: repeat(var(--equipment-columns), minmax(0, 1fr));
   align-items: start;
   gap: 14px 16px;
 }
-
-.vehicleEquipmentGroups.equipmentColumns { --equipment-columns: 3; }
-.listingEquipment .equipmentColumns { --equipment-columns: 4; }
 
 .equipmentColumns[data-packed] {
   grid-auto-rows: 4px;
@@ -18,21 +15,12 @@
 .equipmentColumns > * { min-width: 0; overflow-wrap: anywhere; }
 .equipmentColumns:has(> :nth-child(2):last-child) { --equipment-columns: 2; }
 
-@media (max-width: 1100px) {
-  .listingEquipment .equipmentColumns { --equipment-columns: 3; }
-}
-
 @media (max-width: 1000px) {
   .vehicleEquipmentGroups.equipmentColumns { --equipment-columns: 2; }
 }
 
-@media (max-width: 850px) {
-  .listingEquipment .equipmentColumns { --equipment-columns: 2; }
-}
-
 @media (max-width: 600px) {
-  .vehicleEquipmentGroups.equipmentColumns,
-  .listingEquipment .equipmentColumns { --equipment-columns: 1; }
+  .vehicleEquipmentGroups.equipmentColumns { --equipment-columns: 1; }
 }
 
 .equipmentColumns:has(> :only-child) { --equipment-columns: 1; }

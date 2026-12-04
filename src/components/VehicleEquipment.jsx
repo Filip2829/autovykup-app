@@ -69,8 +69,6 @@ export default function VehicleEquipment({
       <button type="button" className="primary" onClick={fillEquipment} disabled={disabled || filling || vehicleDocumentsLoading}>
         {filling ? "Načítám výbavu z CEBIA a fotografií…" : "Doplnit výbavu z CEBIA a fotografií"}
       </button>
-      <p>Spustí se až po kliknutí. Přečte i anglické specifikace v Informacích o vozidle z CEBIA a jasně viditelnou výbavu na fotografiích.</p>
-      <p>Pokud nahraný protokol neobsahuje sekci Informace o vozidle, přiložte i její snímek jako dokument CEBIA.</p>
       <p role="status" aria-live="polite">{fillStatus}</p>
       </>}
       <fieldset disabled={disabled || filling} className="vehicleEquipmentForm">

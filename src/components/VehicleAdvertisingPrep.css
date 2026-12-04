@@ -1,21 +1,6 @@
 .listingFinancing,
-.listingEquipment {
+.listingCondition {
   margin-block: 18px;
-}
-
-.listingEquipment dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 12px 24px;
-  margin: 0;
-}
-
-.listingEquipment dt {
-  font-weight: 600;
-}
-
-.listingEquipment dd {
-  margin: 4px 0 0;
 }
 
 .listingFacts label {

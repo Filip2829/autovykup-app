@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import "./EquipmentColumns.css";
 
-export default function EquipmentColumns({ as: Element = "div", className = "", children }) {
+export default function EquipmentColumns({ className = "", children }) {
   const columnsRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -21,5 +21,5 @@ export default function EquipmentColumns({ as: Element = "div", className = "", 
     return () => observer.disconnect();
   }, [children]);
 
-  return <Element ref={columnsRef} className={`equipmentColumns ${className}`}>{children}</Element>;
+  return <div ref={columnsRef} className={`equipmentColumns ${className}`}>{children}</div>;
 }

@@ -1,6 +1,5 @@
 import PhotoStudio from "../photoStudio/PhotoStudio.jsx";
 import ListingPhotos from "./ListingPhotos.jsx";
-import EquipmentColumns from "./EquipmentColumns.jsx";
 import { buildVehicleListing } from "../utils/vehicleListing.js";
 import "./VehicleAdvertisingPrep.css";
 
@@ -71,12 +70,10 @@ function appendChoice(currentValue, choice) {
 export default function VehicleAdvertisingPrep({
   selectedCar,
   updateCar,
-  compactEquipment = false,
 }) {
   const advertisingData = selectedCar.advertisingData || {};
   const listing = buildVehicleListing(selectedCar);
   const { financing } = listing;
-  const EquipmentList = compactEquipment ? EquipmentColumns : "dl";
 
   function updateAdvertisingField(key, value) {
     updateCar({
@@ -106,21 +103,10 @@ export default function VehicleAdvertisingPrep({
           : <p><strong>{financing.status === "ineligible" ? "Vůz nesplňuje podmínky." : "Dostupnost financování je potřeba ověřit."}</strong> {financing.reasons.join(" ")}</p>}
       </section>
 
-      {listing.condition && <section className="listingEquipment">
+      {listing.condition && <section className="listingCondition">
         <h3>Evidovaný stav vozu</h3>
         <p>{listing.condition}</p>
       </section>}
-
-      <section className="listingEquipment" aria-labelledby="listing-equipment">
-        <h3 id="listing-equipment">Výbava z karty vozu</h3>
-        {listing.groups.length ? (
-          <EquipmentList {...(compactEquipment ? { as: "dl" } : {})}>
-            {listing.groups.map(({ title, items }) => <div key={title}>
-              <dt>{title}</dt><dd>{items.join(", ")}</dd>
-            </div>)}
-          </EquipmentList>
-        ) : <p>V kartě zatím není vybraná výbava.</p>}
-      </section>
 
       <div className="formGrid">
         {advertisingFields.map((field) => (

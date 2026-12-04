@@ -2612,7 +2612,6 @@ export default function App() {
                   <VehicleAdvertisingPrep
                     selectedCar={selectedCar}
                     updateCar={updateCar}
-                    compactEquipment={isInStock}
                   />
 
                   <CustomerEmailText
