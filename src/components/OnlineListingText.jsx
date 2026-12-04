@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { buildVehicleProfile } from "../utils/buildVehicleProfile.js";
 
-import { buildVehicleListingDescription } from "../utils/vehicleListing.js";
+import { buildVehicleListingDraft } from "../utils/vehicleListing.js";
 
 async function copyTextToClipboard(text) {
   if (navigator.clipboard?.writeText) {
@@ -22,11 +22,12 @@ async function copyTextToClipboard(text) {
   if (!copied) throw new Error("Text se nepodařilo zkopírovat.");
 }
 
-export default function OnlineListingText({ selectedCar, updateCar }) {
+export default function OnlineListingText({ selectedCar, updateCar, documents, documentsLoading = false }) {
   const [copyStatus, setCopyStatus] = useState("");
   const profile = buildVehicleProfile(selectedCar);
   const advertisingData = selectedCar.advertisingData || {};
   const onlineListingText = profile.advertising.onlineListingText || "";
+  const draft = buildVehicleListingDraft(selectedCar, undefined, { documents });
 
   function updateOnlineListingText(value) {
     setCopyStatus("");
@@ -49,7 +50,7 @@ export default function OnlineListingText({ selectedCar, updateCar }) {
       return;
     }
 
-    updateOnlineListingText(buildVehicleListingDescription(selectedCar));
+    updateOnlineListingText(draft.text);
   }
 
   async function copyText() {
@@ -68,8 +69,15 @@ export default function OnlineListingText({ selectedCar, updateCar }) {
     <div className="card decision onlineListingText">
       <h2>Text online inzerce</h2>
       <p className="customerEmailDescription">
-        Vytvořte popis ze souhrnu vozu a před zveřejněním ho zkontrolujte.
+        Vytvořte popis z údajů karty vozu a před zveřejněním ho zkontrolujte.
       </p>
+
+      {draft.review.length > 0 && (
+        <section className="customerEmailStatus" aria-labelledby="listing-review-heading">
+          <h3 id="listing-review-heading">Ke kontrole před zveřejněním</h3>
+          <ul>{draft.review.map(message => <li key={message}>{message}</li>)}</ul>
+        </section>
+      )}
 
       <textarea
         className="customerEmailTextarea"
@@ -80,7 +88,7 @@ export default function OnlineListingText({ selectedCar, updateCar }) {
       />
 
       <div className="customerEmailActions">
-        <button type="button" className="primary" onClick={generateText}>
+        <button type="button" className="primary" onClick={generateText} disabled={documentsLoading}>
           Vygenerovat text
         </button>
         <button

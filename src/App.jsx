@@ -2575,6 +2575,8 @@ export default function App() {
                   <OnlineListingText
                     selectedCar={selectedCar}
                     updateCar={updateCar}
+                    documents={vehicleDocuments}
+                    documentsLoading={vehicleDocumentsLoading}
                   />
 
                   {marketingVehicle && (
