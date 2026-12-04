@@ -20,7 +20,6 @@ const printStyles = `
     width: 900px;
     min-height: 1273px;
     aspect-ratio: auto;
-    grid-template-rows: 96px minmax(175px, auto) auto auto minmax(210px, 1fr) auto 91px;
     transform: translateX(-50%) scale(var(--oc-print-scale, .83));
     transform-origin: top center;
     box-shadow: none;

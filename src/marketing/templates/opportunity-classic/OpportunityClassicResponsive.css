@@ -1,125 +1,84 @@
 @media screen and (max-width: 900px) {
   .opportunityClassicCard {
     min-height: auto;
+    aspect-ratio: auto;
     grid-template-rows: auto;
   }
 
   .ocHeader,
-  .ocHero,
-  .ocThreeColumns,
-  .ocFooter {
+  .ocThreeColumns {
     grid-template-columns: 1fr;
   }
 
   .ocHeaderQuality {
     height: auto;
-    padding: 22px 48px;
+    padding: 16px 38px;
     border-left: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.45);
   }
 
-  .ocHeroPrice {
-    margin-top: 22px;
-    margin-left: 0;
-    align-items: flex-start;
+  .ocHeroIntro h1 {
+    font-size: clamp(36px, 8vw, 70px);
   }
 
-  .ocPriceBox,
-  .ocFinanceOffer {
-    width: min(100%, 420px);
-    min-width: 0;
-    align-items: flex-start;
-    text-align: left;
+  .ocPriceBox strong {
+    font-size: clamp(41px, 9.5vw, 82px);
   }
 
-  .ocBenefitStrip,
-  .ocBenefitStrip:has(> div:nth-child(3)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ocMetricsBar {
-    align-items: stretch;
-  }
-
-  .ocMetric {
-    flex-basis: 180px;
-  }
-
-  .ocInfoPanel {
-    padding-left: 48px;
-    padding-right: 48px;
+  .ocMetric strong {
+    font-size: clamp(23px, 4vw, 35px);
   }
 
   .ocPanel + .ocPanel {
-    padding: 24px 0 0;
+    padding: 14px 0 0;
     border-left: 0;
     border-top: 1px solid var(--oc-line);
-  }
-
-  .ocFooterContact {
-    text-align: left;
   }
 }
 
 @media screen and (max-width: 600px) {
-  .opportunityClassicCard {
-    aspect-ratio: auto;
-  }
-
   .ocLogoBlock,
   .ocHeaderQuality,
   .ocHero,
   .ocInfoPanel,
-  .ocThreeColumns,
-  .ocFooter {
-    padding-left: 22px;
-    padding-right: 22px;
+  .ocThreeColumns {
+    padding-inline: 20px;
   }
 
-  .ocHeroIntro h1 {
-    font-size: 36px;
+  .ocHeroPrice:has(.ocFinanceOffer) {
+    grid-template-columns: 1fr;
   }
 
-  .ocPriceBox strong {
-    font-size: clamp(2rem, 10vw, 2.75rem);
-    white-space: nowrap;
+  .ocMetricsBar {
+    margin-inline: 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ocMetric {
+    padding-inline: 10px;
+  }
+
+  .ocMetric:nth-child(3n) {
+    border-right: 1px solid var(--oc-line);
+  }
+
+  .ocMetric:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .ocMetric:nth-child(n + 3) {
+    border-top: 1px solid var(--oc-line);
+  }
+
+  .ocDataTable {
+    column-gap: 12px;
+  }
+
+  .ocDataRow strong {
+    font-size: 19px;
   }
 
   .ocThreeColumns > .ocPanel:first-child .ocBulletList {
     grid-template-columns: 1fr;
-  }
-
-  .ocBenefitStrip,
-  .ocBenefitStrip:has(> div:nth-child(3)) {
-    grid-template-columns: 1fr;
-    margin-left: 22px;
-    margin-right: 22px;
-  }
-
-  .ocMetricsBar {
-    margin-left: 22px;
-    margin-right: 22px;
-  }
-
-  .ocMetric {
-    flex-basis: 100%;
-    border-right: 0;
-    border-bottom: 1px solid var(--oc-soft-line);
-  }
-
-  .ocDataTable,
-  .ocDataRow,
-  .ocDataRow span,
-  .ocDataRow strong {
-    display: block;
-    width: 100%;
-  }
-
-  .ocDataRow span {
-    padding-bottom: 2px;
-  }
-
-  .ocDataRow strong {
-    padding-top: 0;
   }
 }

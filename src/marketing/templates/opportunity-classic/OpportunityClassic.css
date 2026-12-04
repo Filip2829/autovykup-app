@@ -7,7 +7,6 @@
   --oc-muted: #5d5d5d;
   --oc-line: #cfcfcf;
   --oc-soft-line: #dedede;
-  --oc-soft-bg: #f4f4f4;
   --oc-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
   --oc-a4-width: 900px;
 }
@@ -20,7 +19,7 @@
   color: var(--oc-text);
   box-shadow: var(--oc-shadow);
   display: grid;
-  grid-template-rows: 96px minmax(190px, auto) auto auto minmax(250px, 1fr) 44px 91px;
+  grid-template-rows: 88px auto auto auto minmax(220px, 1fr);
   font-family: Inter, Arial, sans-serif;
   overflow: hidden;
 }
@@ -35,7 +34,7 @@
 
 .ocLogoBlock {
   height: 100%;
-  padding: 20px 48px 18px;
+  padding: 10px 38px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -49,8 +48,7 @@
   letter-spacing: -0.035em;
 }
 
-.ocLogo span,
-.ocFooterBrand span {
+.ocLogo span {
   color: var(--oc-white);
 }
 
@@ -104,10 +102,8 @@
 
 .ocHero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 384px);
-  gap: 20px;
-  align-items: center;
-  padding: 28px 48px 18px;
+  gap: 18px;
+  padding: 22px 38px 20px;
   background: var(--oc-white);
 }
 
@@ -122,7 +118,7 @@
 .ocHeroIntro h1 {
   margin: 0;
   color: var(--oc-black);
-  font-size: 50px;
+  font-size: 76px;
   font-weight: 950;
   line-height: 0.98;
   letter-spacing: -0.035em;
@@ -133,12 +129,13 @@
 
 .ocHeroPrice {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  text-align: right;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ocHeroPrice:has(.ocFinanceOffer) {
+  grid-template-columns: minmax(0, 1fr) minmax(215px, 29%);
 }
 
 .ocPriceBox {
@@ -169,7 +166,7 @@
   display: block;
   margin: 7px 0 4px;
   color: #ffac40;
-  font-size: clamp(34px, 7.3vw, 68px);
+  font-size: 91px;
   font-weight: 950;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -177,7 +174,7 @@
   max-width: 100%;
 }
 
-.ocPriceBox[data-price-available="false"] strong { font-size: 28px; }
+.ocPriceBox[data-price-available="false"] strong { font-size: 42px; }
 .ocPriceBox .ocCurrency { font-size: .56em; letter-spacing: 0; }
 
 .ocPriceBox small {
@@ -192,8 +189,9 @@
 .ocFinanceOffer {
   display: grid;
   width: 100%;
-  gap: 2px;
-  padding: 8px 14px;
+  align-content: center;
+  gap: 6px;
+  padding: 12px 14px;
   background: #ffc470;
   border: 1px solid #c6750c;
   border-radius: 7px;
@@ -202,73 +200,55 @@
 }
 
 .ocFinanceOffer span { font-size: 15px; font-weight: 750; }
-.ocFinanceOffer strong { color: #321b04; font-size: clamp(23px, 4vw, 35px); line-height: 1; }
+.ocFinanceOffer strong { color: #321b04; font-size: 35px; line-height: 1; }
 
 .ocMetricsBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0;
-  margin: 0 48px;
-  padding: 10px 0;
-  background: var(--oc-white);
-  border-top: 1px solid var(--oc-line);
-  border-bottom: 1px solid var(--oc-line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.24fr) minmax(0, .94fr);
+  margin: 0 38px;
+  background: #f4f4f4;
+  border: 1px solid var(--oc-line);
 }
 
 .ocMetric {
-  flex: 1 1 128px;
-  min-width: 128px;
-  max-width: 100%;
-  min-height: 52px;
-  padding: 8px 18px;
-  border-right: 1px solid var(--oc-soft-line);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  min-width: 0;
+  padding: 11px 15px;
+  border-right: 1px solid var(--oc-line);
 }
 
-.ocMetric:first-child {
-  padding-left: 16px;
-}
-
-.ocMetric:last-child {
+.ocMetric:nth-child(3n) {
   border-right: 0;
+}
+
+.ocMetric:nth-child(n + 4) {
+  border-top: 1px solid var(--oc-line);
 }
 
 .ocMetric small {
   display: block;
   color: var(--oc-black);
-  font-size: 11px;
-  font-weight: 950;
-  text-transform: uppercase;
-  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 750;
 }
 
 .ocMetric strong {
   display: block;
-  margin-top: 0;
   color: var(--oc-black);
-  font-size: 16px;
-  font-weight: 950;
-  line-height: 1.1;
-  white-space: normal;
+  font-size: 35px;
+  font-weight: 900;
+  line-height: 1.12;
   overflow-wrap: break-word;
-  word-break: normal;
 }
 
 .ocInfoPanel {
   min-height: 0;
-  padding: 20px 104px 6px;
+  padding: 18px 38px 14px;
   background: var(--oc-white);
   overflow: hidden;
 }
 
 .ocInfoPanel h2 {
-  margin: 0 0 18px;
+  margin: 0 0 10px;
   display: grid;
   grid-template-columns: 26px auto 26px;
   gap: 12px;
@@ -288,54 +268,33 @@
 }
 
 .ocDataTable {
-  display: table;
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
 }
 
 .ocDataRow {
-  display: table-row;
+  min-width: 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--oc-soft-line);
 }
 
-.ocDataRow span {
-  display: table-cell;
-  width: 38%;
-  padding: 8px 22px 8px 0;
+.ocDataRow span,
+.ocDataRow strong {
+  display: block;
   color: var(--oc-black);
-  font-size: 14px;
-  font-weight: 900;
-  text-transform: uppercase;
-  min-width: 0;
-  white-space: nowrap;
-  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.ocDataRow span {
+  font-size: 15px;
+  font-weight: 750;
 }
 
 .ocDataRow strong {
-  display: table-cell;
-  padding: 8px 0;
-  color: var(--oc-black);
-  font-size: 15px;
-  font-weight: 700;
-  text-align: left;
-  text-transform: uppercase;
-  min-width: 0;
-  overflow-wrap: break-word;
-  word-break: normal;
-  vertical-align: top;
-}
-
-.ocDataTableLarge .ocDataRow span {
-  width: 36%;
-  padding-top: 7px;
-  padding-bottom: 7px;
-}
-
-.ocDataTableLarge .ocDataRow span,
-.ocDataTableLarge .ocDataRow strong {
-  padding-block: 6px;
-  font-size: 16px;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.12;
 }
 
 .ocThreeColumns {
@@ -343,7 +302,7 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 18px;
   align-items: stretch;
-  padding: 18px 48px 22px;
+  padding: 13px 38px 16px;
   border-top: 1px solid var(--oc-line);
   background: var(--oc-white);
 }
@@ -368,7 +327,7 @@
 }
 
 .ocSectionTitle {
-  margin: 0 0 22px;
+  margin: 0 0 9px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -481,90 +440,6 @@
 
 .ocSalesPanel .ocCheckList li::before {
   color: var(--oc-orange);
-}
-
-.ocBenefitStrip {
-  margin: 0 48px;
-  background: var(--oc-soft-bg);
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-}
-
-.ocBenefitStrip:has(> div:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-.ocBenefitStrip > div {
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: 52px 1fr;
-  column-gap: 15px;
-  align-items: center;
-  padding: 5px 18px;
-}
-
-.ocBenefitStrip span {
-  grid-row: span 2;
-  width: 26px;
-  height: 26px;
-  border: 1.5px solid var(--oc-black);
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--oc-black);
-  font-size: 11px;
-  font-weight: 950;
-}
-
-.ocBenefitStrip strong {
-  color: var(--oc-black);
-  font-size: 11px;
-  font-weight: 950;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.ocBenefitStrip p {
-  margin: 2px 0 0;
-  color: var(--oc-black) !important;
-  font-size: 10px;
-  font-weight: 400;
-}
-
-.ocFooter {
-  padding: 18px 48px;
-  background: var(--oc-black);
-  color: var(--oc-white);
-  display: grid;
-  grid-template-columns: 1.2fr 1.2fr 0.8fr;
-  gap: 30px;
-  align-items: center;
-}
-
-.ocFooter strong {
-  display: block;
-  color: var(--oc-white);
-  font-size: 16px;
-  font-weight: 900;
-  line-height: 1.15;
-}
-
-.ocFooter p {
-  margin: 7px 0 0;
-  color: var(--oc-white) !important;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.25;
-}
-
-.ocFooterBrand strong {
-  font-size: 23px;
-  font-weight: 950;
-  letter-spacing: -0.04em;
-}
-
-.ocFooterContact {
-  text-align: right;
 }
 
 .ocEmpty {

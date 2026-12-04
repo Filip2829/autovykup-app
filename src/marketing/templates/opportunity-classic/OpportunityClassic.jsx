@@ -1,4 +1,3 @@
-import { companyProfile } from "../../config/companyProfile.js";
 import "./OpportunityClassic.css";
 import "./OpportunityClassicResponsive.css";
 
@@ -108,20 +107,13 @@ function SectionTitle({ icon, children }) {
 }
 
 export default function OpportunityClassic({ vehicle, cardRef }) {
-  const { salesperson } = companyProfile;
   const price = getPriceParts(vehicle.price);
   const canFinance = vehicle.financing?.status === "eligible";
-  const whyBuyItems = getShortItems(vehicle.guarantees, 5);
+  const whyBuyItems = getShortItems(vehicle.guarantees?.filter(item => item !== "Prověřeno CEBIA"), 5);
 
   const basicRows = [
     { label: "Počet dveří / míst", value: vehicle.technical.doors },
-    { label: "Rok výroby", value: vehicle.specs.year },
-    { label: "Najeto", value: vehicle.specs.mileage },
-    { label: "Palivo", value: vehicle.specs.fuel },
-    { label: "Převodovka", value: vehicle.specs.transmission },
-    { label: "Výkon", value: vehicle.specs.power || vehicle.technical.power },
     { label: "Objem motoru", value: vehicle.technical.engine },
-    { label: "Pohon", value: vehicle.technical.drive },
     { label: "Barva", value: vehicle.technical.color },
     { label: "Původ", value: vehicle.specs.origin },
     { label: "Počet majitelů", value: vehicle.specs.ownersCount },
@@ -177,12 +169,12 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
       </section>
 
       <section className="ocMetricsBar">
+        <MetricItem label="Rok výroby" value={vehicle.specs.year} />
         <MetricItem label="Najeto" value={vehicle.specs.mileage} />
-        <MetricItem label="Výkon" value={vehicle.specs.power} />
+        <MetricItem label="Výkon" value={vehicle.specs.power || vehicle.technical.power} />
         <MetricItem label="Palivo" value={vehicle.specs.fuel} />
         <MetricItem label="Převodovka" value={vehicle.specs.transmission} />
         <MetricItem label="Pohon" value={vehicle.technical.drive} />
-        <MetricItem label="STK" value={vehicle.technical.stk} />
       </section>
 
       <main className="ocInfoPanel">
@@ -206,38 +198,6 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
         </div>}
       </section>
 
-      <section className="ocBenefitStrip">
-        {vehicle.verifiedCebia && <div>
-          <span>CEBIA</span>
-          <strong>Prověřeno CEBIA</strong>
-          <p>Historie vozu v podkladech</p>
-        </div>}
-        <div>
-          <span>↔</span>
-          <strong>Výkup vozů</strong>
-          <p>Rychle a férově</p>
-        </div>
-        <div>
-          <span>✓</span>
-          <strong>Férový přístup</strong>
-          <p>Jednáme na rovinu</p>
-        </div>
-      </section>
-
-      <footer className="ocFooter">
-        <div className="ocFooterBrand">
-          <strong><span>O</span>PPORTUNITY</strong>
-          <p>AUTORIZOVANÝ PRODEJ OJETÝCH VOZŮ</p>
-        </div>
-        <div className="ocFooterAddress">
-          <strong>{companyProfile.company}</strong>
-          <p>{vehicle.contact?.address || companyProfile.address}</p>
-        </div>
-        <div className="ocFooterContact">
-          <strong>{salesperson.phone || "+420 777 123 456"}</strong>
-          <p>{companyProfile.website}</p>
-        </div>
-      </footer>
     </article>
   );
 }
