@@ -77,7 +77,7 @@ function PreparationRow({ car, onSave, onOpen, hidden, managerValuations }) {
 
 export default function StockPreparation({ cars, onSave, onOpen, onBack, onRefresh, managerValuations }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("pending");
+  const [filter, setFilter] = useState("all");
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const pending = cars.filter((car) => !getStockPreparation(car).advertised);
@@ -92,7 +92,7 @@ export default function StockPreparation({ cars, onSave, onOpen, onBack, onRefre
   });
   function matches(car) {
     const prep = getStockPreparation(car);
-    return (filter === "all" || (filter === "pending" && !prep.advertised) || (filter === "ready" && prep.ready && !prep.advertised))
+    return (filter === "all" || prep.advertised === (filter === "advertised"))
       && `${car.name || ""} ${car.spz || ""} ${car.vin || ""}`.toLocaleLowerCase("cs-CZ").includes(query.trim().toLocaleLowerCase("cs-CZ"));
   }
   async function refresh() {
@@ -123,7 +123,7 @@ export default function StockPreparation({ cars, onSave, onOpen, onBack, onRefre
         <div className="preparationToolbar">
           <input type="search" aria-label="Hledat v přípravě vozů" placeholder="Hledat název, SPZ nebo VIN" value={query} onChange={(event) => setQuery(event.target.value)} />
           <div role="group" aria-label="Filtr přípravy">
-            {[["pending", "Nezainzerované"], ["ready", "Čeká na inzerci"], ["all", "Všechny skladové"]].map(([value, label]) => (
+            {[["pending", "Nezainzerované vozy"], ["all", "Všechny vozy"], ["advertised", "Zainzerované vozy"]].map(([value, label]) => (
               <button key={value} type="button" className={filter === value ? "primary" : "primary outline"} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
             ))}
           </div>

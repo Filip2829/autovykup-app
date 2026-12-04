@@ -1,7 +1,7 @@
 export const preparationSteps = [
   { key: "cleaned", label: "Profesionální čištění" },
   { key: "inspected", label: "Mechanická kontrola" },
-  { key: "ready", label: "Připraveno k inzerci" },
+  { key: "ready", label: "Podklady k inzerci" },
   { key: "advertised", label: "Zainzerováno" },
 ];
 
