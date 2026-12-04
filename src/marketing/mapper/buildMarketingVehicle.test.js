@@ -624,7 +624,7 @@ test("cedule nabízí další argumenty jen z doložených údajů", () => {
   const vehicle = buildMarketingVehicle(car, { today: "2026-12-04" });
   assert.equal(vehicle.specs.serviceHistoryConfirmed, true);
   assert.deepEqual(vehicle.salesReasons, [
-    "Doložená servisní historie", "Po mechanické kontrole a diagnostice", "Platná STK do 01.02.2027",
+    "Po servisní kontrole", "Doložená servisní historie", "Platná STK do 01.02.2027",
     "Český původ", "Jeden evidovaný majitel", "Druhá sada kol", "Dva klíče", "Pohon všech kol",
   ]);
   const unconfirmed = buildMarketingVehicle({
@@ -634,6 +634,27 @@ test("cedule nabízí další argumenty jen z doložených údajů", () => {
   }, { today: "2027-02-02" });
   assert.equal(unconfirmed.specs.serviceHistoryConfirmed, false);
   assert.doesNotMatch(unconfirmed.salesReasons.join("\n"), /servis|STK|klíč|CEBIA/i);
+});
+
+test("cedule upřednostní zaznamenanou přípravu, výbavu a výslovně uvedené garance", () => {
+  const car = {
+    km: 85000,
+    technicalParams: { origin: "Česká republika" },
+    cebiaHistory: { mileageSuspicion: "Bez zjevného podezření podle dostupných záznamů" },
+    advertisingData: { highlights: "Garance nájezdu kilometrů\nGarance původu vozidla",
+      repairs: "Po servisní kontrole\nProfesionálně vyčištěno" },
+    equipment: { "Couvací kamera": true, "Navigace": true, "LED světlomety": true,
+      "Automatická klimatizace": true, "Vyhřívaná sedadla": true },
+  };
+  assert.deepEqual(buildMarketingVehicle(car).salesReasons.slice(0, 5), [
+    "Garance nájezdu kilometrů", "Garance původu vozidla", "Profesionálně vyčištěno",
+    "Po servisní kontrole", "Bohatá výbava",
+  ]);
+  const disputed = buildMarketingVehicle({ ...car, technicalParams: { origin: "Neznámý" },
+    cebiaHistory: { mileageSuspicion: "V protokolu je pokles nájezdu." } });
+  assert.doesNotMatch(disputed.salesReasons.join("\n"), /Garance/);
+  const sparse = buildMarketingVehicle({ ...car, advertisingData: { highlights: "Bohatá výbava" }, equipment: { Navigace: true } });
+  assert.doesNotMatch(sparse.salesReasons.join("\n"), /Garance|Bohatá výbava/);
 });
 
 test("cedule překládá evidenční zkratky paliva", () => {

@@ -3,6 +3,7 @@ import { buildVehicleProfile } from "../../utils/buildVehicleProfile.js";
 import { getEquipmentDetails, normalizeEquipment } from "../../utils/vehicleEquipment.js";
 import { getListingFinancing, normalizeCalendarDate } from "../../utils/vehicleListing.js";
 import { getOnlineListingFacts } from "../../utils/buildOnlineListingText.js";
+import { getStockPreparation } from "../../utils/stockPreparation.js";
 
 const fallbackText = "Neuvedeno";
 const pragueDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" });
@@ -60,6 +61,12 @@ function getLines(value, limit) {
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(0, limit);
+}
+
+function advertisingPhrases(value) {
+  return String(value || "").split(/[\n;•,]/u).map(part =>
+    part.trim().replace(/[.!]+$/u, "").toLocaleLowerCase("cs-CZ")
+  );
 }
 
 function formatMileage(value) {
@@ -226,16 +233,30 @@ export function buildMarketingVehicle(selectedCar, { documents = [], today = pra
     mechanicalInspection && "Mechanická prohlídka a diagnostika",
     verifiedCebia && "Prověřeno CEBIA",
   ].filter(Boolean);
+  const preparation = getStockPreparation(car);
+  const repairs = advertisingPhrases(advertisingData.repairs);
+  const declaredHighlights = advertisingPhrases(advertisingData.highlights);
+  const equipment = getSelectedEquipment(car.equipment);
+  const richEquipment = equipment.filter(item => priorityEquipment.includes(item)).length >= 5;
+  const mileageCheck = getOptionalValue(cebiaHistory.mileageSuspicion).toLocaleLowerCase("cs-CZ");
+  const hasMileageGuarantee = declaredHighlights.includes("garance nájezdu kilometrů") &&
+    Number(vehicleProfile.technical.mileage) > 0 &&
+    (!mileageCheck || /^(?:ne|bez (?:zjevného )?podezření(?: podle dostupných záznamů)?|bez nesrovnalostí)[.!]?$/iu.test(mileageCheck));
+  const hasOriginGuarantee = declaredHighlights.includes("garance původu vozidla") &&
+    origin !== fallbackText && !/^(?:neznám|neověř|neuved)/iu.test(origin);
   const salesReasons = [
+    hasMileageGuarantee && "Garance nájezdu kilometrů",
+    hasOriginGuarantee && "Garance původu vozidla",
+    (preparation.cleaned || repairs.includes("profesionálně vyčištěno")) && "Profesionálně vyčištěno",
+    (preparation.inspected || repairs.includes("po servisní kontrole")) && "Po servisní kontrole",
+    richEquipment && "Bohatá výbava",
     history.serviceHistoryConfirmed && "Doložená servisní historie",
-    mechanicalInspection && "Po mechanické kontrole a diagnostice",
     stkDate && stkDate >= today && `Platná STK do ${stk}`,
     /^(?:česká republika|čr|cz|česko)$/iu.test(origin) && "Český původ",
     ownersCount === "1" && "Jeden evidovaný majitel",
     equipmentDetails.secondWheelSet === "yes" && "Druhá sada kol",
     hasTwoKeys && "Dva klíče",
     drive === "4x4" && "Pohon všech kol",
-    car.checklist?.["Provedeno čištění"] === true && "Vůz po čištění",
   ].filter(Boolean);
 
   const vehicle = {
@@ -282,7 +303,7 @@ export function buildMarketingVehicle(selectedCar, { documents = [], today = pra
       bodyType: getValue(profileTechnical?.bodyType),
       stk,
     },
-    equipment: getSelectedEquipment(car.equipment),
+    equipment,
     highlights: getHighlights(car, serviceHistory),
     guarantees,
     salesReasons,

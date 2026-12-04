@@ -18,6 +18,8 @@ const advertisingFields = [
       "nízký nájezd",
       "pěkný stav",
       "bohatá výbava",
+      "garance nájezdu kilometrů",
+      "garance původu vozidla",
     ],
   },
   {
