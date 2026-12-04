@@ -3,9 +3,22 @@ export const shots = { front: 'Pohled zepředu', rear: 'Pohled zezadu', left: 'L
 export const questions = { driveable: 'Je vozidlo pojízdné?', stk: 'Má platnou STK?', accident: 'Bylo havarované?', damage: 'Má viditelná poškození?', faults: 'Má známé technické závady?', serviced: 'Bylo pravidelně servisováno?', history: 'Má servisní knihu / elektronickou historii?', first_owner: 'Je po prvním majiteli?', tires: 'Má druhou sadu pneumatik?', keys: 'Má dva klíče?', financed: 'Je zatíženo úvěrem nebo leasingem?', vat: 'Je doložená možnost odpočtu DPH?' };
 export const requiredRegistrationShot = 'registration_back';
 export const basicValuationShots = ['front', 'rear', 'left', 'right', 'interior', 'interior_rear', 'dashboard', 'cabin_dashboard'];
+export const customerDocumentShots = [requiredRegistrationShot, 'registration_front'];
+export const requiredCustomerPhotoShots = [requiredRegistrationShot, ...basicValuationShots];
 export const customerPhotoShots = [
-  requiredRegistrationShot, ...basicValuationShots, 'engine', 'boot', 'damage', 'registration_front', 'other',
+  ...customerDocumentShots, ...basicValuationShots, 'engine', 'boot', 'damage', 'other',
 ];
+export function missingCustomerPhotoShots(photoShots) {
+  const provided = new Set(photoShots);
+  return requiredCustomerPhotoShots.filter(shot => !provided.has(shot));
+}
+export function missingCustomerPhotoMessage(missing) {
+  if (!missing.length) return '';
+  if (missing.length === 1 && missing[0] === requiredRegistrationShot) {
+    return 'Přidejte čitelnou fotografii zadní strany technického průkazu.';
+  }
+  return `Doplňte povinné fotografie: ${missing.map(shot => shots[shot]).join(', ')}.`;
+}
 export const customerQuestions = {
   accident: 'Bylo vozidlo havarované?',
   damage: 'Je vozidlo nyní poškozené?',

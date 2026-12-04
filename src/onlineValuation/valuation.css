@@ -114,16 +114,18 @@ body:has(.ov-public) {
 .ov .ov-list-row:not(:disabled):hover { background: #edf4ef !important; }
 .ov .ov-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ov .ov-shot-required {
-  grid-column: 1 / -1;
   border-style: solid;
   border-color: var(--ov-green);
   background: #edf5ef;
 }
 .ov .ov-shot-required p { margin: 0; }
 .ov .ov-shot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.ov .ov-registration-preview { width: min(100%, 360px); }
-.ov .ov-registration-preview img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
-.ov .ov-registration-preview span { display: none; }
+.ov .ov-document-shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ov .ov-shot-previews { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); width: 100%; }
+.ov .ov-shot-previews img { display: block; height: auto; max-height: 180px; object-fit: contain; }
+.ov .ov-shot-previews span { display: none; }
+.ov .ov-shot-actions .ov-upload:has(input:focus-visible) { outline: 3px solid #80bd9e; outline-offset: 3px; }
+.ov .ov-shot-actions .ov-upload:has(input:disabled) { opacity: .5; cursor: default; }
 @media (max-width: 640px) {
   .app > section.ov { padding: 18px 12px; }
   .ov .ov-steps li { font-size: 14px; line-height: 1.45; }

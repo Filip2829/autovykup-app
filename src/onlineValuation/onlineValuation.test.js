@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { approvedOffer, cleanCustomerSubmission, cleanPricing, cleanSubmission, customerPhotoShots, customerQuestions, offerText, requiredRegistrationShot, validateContact, validateVehicle } from '../../supabase/functions/_shared/onlineValuation.js';
+import { approvedOffer, cleanCustomerSubmission, cleanPricing, cleanSubmission, customerDocumentShots, customerPhotoShots, customerQuestions, missingCustomerPhotoShots, offerText, requiredCustomerPhotoShots, requiredRegistrationShot, validateContact, validateVehicle } from '../../supabase/functions/_shared/onlineValuation.js';
 import { extractCustomerVehicle, submitCustomerValuation } from '../../supabase/functions/_shared/customerValuationIntake.js';
 import { hasRegistrationImageDetail } from '../../supabase/functions/_shared/registrationImage.js';
 
@@ -56,6 +56,17 @@ test('údaje Datové kostky doplňují TP, nájezd vyžaduje snímek tachometru'
   assert.equal(fallback.registry_available, false);
 });
 
+test('front-end a produkční transakce vyžadují stejné kategorie fotografií', () => {
+  const migration = readFileSync(new URL('../../supabase/migrations/20261204073928_require_customer_valuation_photos.sql', import.meta.url), 'utf8');
+  const requiredInDatabase = [...migration.match(/unnest\(array\[([\s\S]+?)\]\)/)[1].matchAll(/'([^']+)'/g)].map(([, shot]) => shot);
+  assert.deepEqual(requiredCustomerPhotoShots, ['registration_back', 'front', 'rear', 'left', 'right', 'interior', 'interior_rear', 'dashboard', 'cabin_dashboard']);
+  assert.deepEqual(requiredInDatabase, requiredCustomerPhotoShots);
+  assert.deepEqual(customerPhotoShots.slice(0, 2), customerDocumentShots);
+  assert.deepEqual(missingCustomerPhotoShots(['registration_back', 'front', 'front', 'registration_front', 'engine']), requiredCustomerPhotoShots.slice(2));
+  assert.deepEqual(missingCustomerPhotoShots(requiredCustomerPhotoShots), []);
+  assert.match(migration, /and not photo\.removed/);
+});
+
 test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokončí přenos při opakování', async () => {
   const id = '10000000-0000-4000-8000-000000000001';
   const registration = { id: '10000000-0000-4000-8000-000000000002', path: `${id}/10000000-0000-4000-8000-000000000003.jpg` };
@@ -68,6 +79,7 @@ test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokon�
   const db = {
     rpc(name, args) {
       if (name === 'valuation_rate_limit') return { data: true };
+      assert.equal(name, 'valuation_submit_with_required_photos');
       if (args.p_payload) {
         payload = args.p_payload;
         state = { submitted: true, number: 'ON-1', car_id: 17 };
@@ -84,6 +96,10 @@ test('chybějící a nečitelné TP zastaví příjem, odeslané podání dokon�
   const submit = () => submitCustomerValuation(db, { id, hash: 'verified-hash', input: { ...valid, vin: 'CUSTOMER_PROVIDED' } }, hooks);
   await assert.rejects(submit(), { code: 'registration_required' });
   assert.equal(reads, 0);
+  state.missing_shots = ['left', 'cabin_dashboard'];
+  await assert.rejects(submit(), { code: 'photos_required' });
+  assert.equal(reads, 0);
+  delete state.missing_shots;
   state.registration = registration;
   await assert.rejects(submit(), { code: 'registration_unreadable' });
   assert.equal(payload, undefined);

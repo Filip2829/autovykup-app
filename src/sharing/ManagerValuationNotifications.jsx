@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import AppModal from "../components/ui/AppModal.jsx";
+import { listSubmittedValuationRequests } from "../onlineValuation/api.js";
 import ManagerValuationResult from "./ManagerValuationResult.jsx";
 import { sharingApi } from "./sharingApi.js";
 import "./sharing.css";
 
 const notifyPermission = () => typeof Notification === "undefined" ? "unsupported" : Notification.permission;
-const noticeKey = entry => `${entry.id}:${entry.submission.submittedAt}`;
+const isCustomerRequest = entry => entry.kind === "customer";
+const submittedAt = entry => isCustomerRequest(entry) ? entry.submittedAt : entry.submission.submittedAt;
+const noticeKey = entry => isCustomerRequest(entry) ? `customer:${entry.id}` : `${entry.id}:${submittedAt(entry)}`;
 const displayName = entry => entry.vehicleName || entry.requestNumber || "Vůz";
+const noticeLabel = entry => isCustomerRequest(entry) ? "Poptávka od zákazníka" : "Nacenění od manažera";
 const sentTime = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Prague" });
 
 function readNoticeState(key) {
@@ -37,35 +41,69 @@ export default function ManagerValuationNotifications({ userId, onOpenSource }) 
   useEffect(() => {
     let active = true;
     let loading = false;
-    let permitted = true;
+    let managerPermitted = true;
+    let managerEntries = [];
+    let customerEntries = [];
 
     async function refresh() {
-      if (!active || loading || !permitted || (document.hidden && notifyPermission() !== "granted")) return;
+      if (!active || loading || (document.hidden && notifyPermission() !== "granted")) return;
       loading = true;
       try {
-        const { submissions } = await sharingApi("list-manager-inbox");
+        const [manager, customer] = await Promise.allSettled([
+          managerPermitted ? sharingApi("list-manager-inbox") : undefined,
+          listSubmittedValuationRequests(),
+        ]);
         if (!active) return;
-        const entries = Array.isArray(submissions) ? submissions : [];
+        const managerLoaded = manager.status === "fulfilled" && Boolean(manager.value);
+        const customerLoaded = customer.status === "fulfilled";
+        if (managerLoaded) managerEntries = manager.value.submissions ?? [];
+        if (manager.status === "rejected" && [401, 403].includes(manager.reason?.status)) {
+          managerPermitted = false;
+          managerEntries = [];
+        }
+        if (customerLoaded) {
+          customerEntries = customer.value.map(row => ({
+            kind: "customer",
+            id: row.id,
+            requestId: row.id,
+            requestNumber: row.number,
+            submittedAt: row.submitted_at,
+            vehicleName: [row.brand, row.model].filter(Boolean).join(" "),
+          }));
+        }
+        const entries = [...managerEntries, ...customerEntries]
+          .sort((left, right) => Date.parse(submittedAt(right)) - Date.parse(submittedAt(left)));
         const previous = readNoticeState(storageKey) ?? latest.current;
         const known = new Set(previous?.known);
-        const received = previous ? entries.filter(entry => !known.has(noticeKey(entry))) : [];
+        const managerInitialized = previous?.managerInitialized ?? Boolean(previous);
+        const customerInitialized = previous?.customerInitialized ?? false;
+        const received = entries.filter(entry => !known.has(noticeKey(entry)) && (
+          isCustomerRequest(entry) ? customerLoaded && customerInitialized : managerLoaded && managerInitialized
+        ));
+        const previousRead = previous?.read ?? [];
+        const firstCustomerLoad = customerLoaded && !customerInitialized;
         const snapshot = {
           known: [...new Set([...entries.map(noticeKey), ...known])].slice(0, 300),
-          read: previous?.read ?? [],
+          read: firstCustomerLoad
+            ? [...new Set([...customerEntries.map(noticeKey), ...previousRead])].slice(0, 300)
+            : previousRead,
+          managerInitialized: managerInitialized || managerLoaded,
+          customerInitialized: customerInitialized || customerLoaded,
         };
         latest.current = snapshot;
-        if (!previous || received.length) saveNoticeState(storageKey, snapshot);
+        if (managerLoaded || customerLoaded) saveNoticeState(storageKey, snapshot);
+        if (firstCustomerLoad) setRead(snapshot.read);
         setInbox(entries);
 
         if (received.length) {
           setNotice(received.length === 1
-            ? `Nové nacenění od manažera · ${displayName(received[0])}`
-            : `Nová nacenění od manažera (${received.length})`);
+            ? `${isCustomerRequest(received[0]) ? "Nová poptávka od zákazníka" : "Nové nacenění od manažera"} · ${displayName(received[0])}`
+            : `Nová upozornění k nacenění (${received.length})`);
           if (notifyPermission() === "granted") {
             try {
               const notification = new Notification("AutoVýkup", {
-                body: "Manažer poslal nacenění. Otevřete upozornění v aplikaci.",
-                tag: "autovykup-manager-valuation",
+                body: received.length === 1 ? noticeLabel(received[0]) : "Nová upozornění k nacenění",
+                tag: "autovykup-valuation",
               });
               notification.onclick = () => {
                 window.focus();
@@ -76,11 +114,6 @@ export default function ManagerValuationNotifications({ userId, onOpenSource }) 
               // Some mobile browsers support the in-app inbox only.
             }
           }
-        }
-      } catch (error) {
-        if (error.status === 401 || error.status === 403) {
-          permitted = false;
-          if (active) setInbox([]);
         }
       } finally {
         loading = false;
@@ -117,6 +150,7 @@ export default function ManagerValuationNotifications({ userId, onOpenSource }) 
   function markRead(entries) {
     const previous = readNoticeState(storageKey) ?? latest.current;
     const next = {
+      ...previous,
       known: previous?.known ?? [],
       read: [...new Set([...entries.map(noticeKey), ...(previous?.read ?? [])])].slice(0, 300),
     };
@@ -138,7 +172,7 @@ export default function ManagerValuationNotifications({ userId, onOpenSource }) 
 
   return <>
     <button className="primary outline managerInboxBell" type="button" onClick={openInbox}
-      aria-haspopup="dialog" aria-label={unread ? `Nacenění od manažera, nepřečtené: ${unread}` : "Upozornění na nacenění od manažera"}>
+      aria-haspopup="dialog" aria-label={unread ? `Upozornění k nacenění, nepřečtené: ${unread}` : "Upozornění k nacenění"}>
       <Bell size={18} aria-hidden="true" />
       {unread > 0 && <span className="matchCountBadge" aria-hidden="true">{unread}</span>}
     </button>
@@ -149,7 +183,7 @@ export default function ManagerValuationNotifications({ userId, onOpenSource }) 
         <button type="button" className="notificationClose" onClick={() => setNotice("")} aria-label="Zavřít upozornění">×</button>
       </div>
     </div>}
-    {open && <AppModal isOpen title={selected ? displayName(selected) : "Nacenění od manažera"} onClose={() => setOpen(false)}>
+    {open && <AppModal isOpen title={selected ? displayName(selected) : "Upozornění k nacenění"} onClose={() => setOpen(false)}>
       {selected ? <div className="vehicleShareEditor">
         <ManagerValuationResult submission={selected.submission} />
         <div className="shareActions">
@@ -167,14 +201,22 @@ export default function ManagerValuationNotifications({ userId, onOpenSource }) 
         </div>
         {inbox.length ? <ul className="managerInboxList">
           {inbox.map(entry => <li key={noticeKey(entry)}>
-            <button type="button" className="managerInboxRow" onClick={() => { markRead([entry]); setSelected(entry); }}>
+            <button type="button" className="managerInboxRow" onClick={() => {
+              markRead([entry]);
+              if (isCustomerRequest(entry)) {
+                setOpen(false);
+                onOpenSource(entry);
+              } else {
+                setSelected(entry);
+              }
+            }}>
               <span><strong>{displayName(entry)}</strong>
-                <small>{sentTime.format(new Date(entry.submission.submittedAt))}{entry.requestNumber && ` · ${entry.requestNumber}`}</small>
+                <small>{noticeLabel(entry)} · {sentTime.format(new Date(submittedAt(entry)))}{entry.requestNumber && ` · ${entry.requestNumber}`}</small>
               </span>
               {!readKeys.has(noticeKey(entry)) && <span className="matchCountBadge">Nové</span>}
             </button>
           </li>)}
-        </ul> : <p>Zatím tu nejsou odeslaná nacenění.</p>}
+        </ul> : <p>Zatím tu nejsou žádná upozornění.</p>}
       </div>}
     </AppModal>}
   </>;

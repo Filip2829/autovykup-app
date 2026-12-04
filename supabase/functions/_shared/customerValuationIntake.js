@@ -1,4 +1,4 @@
-import { cleanCustomerSubmission, textValue, validateContact, validateCustomerPrice } from './onlineValuation.js';
+import { cleanCustomerSubmission, missingCustomerPhotoMessage, textValue, validateContact, validateCustomerPrice } from './onlineValuation.js';
 import { transferValuation } from './valuationConversion.js';
 
 const username = 'Online nacenění';
@@ -74,7 +74,15 @@ async function signPhoto(db, id, photo) {
 }
 
 export async function submitCustomerValuation(db, { id, hash, input }, { readDocument, lookupRegistry, transfer = transferValuation }) {
-  const rpc = payload => checked(db.rpc('valuation_intake_submit', { p_id: id, p_hash: hash, p_payload: payload }));
+  async function rpc(payload) {
+    const state = await checked(db.rpc('valuation_submit_with_required_photos', { p_id: id, p_hash: hash, p_payload: payload }));
+    if (state.missing_shots?.length) {
+      const code = state.missing_shots.length === 1 && state.missing_shots[0] === 'registration_back'
+        ? 'registration_required' : 'photos_required';
+      throw new CustomerValuationError(missingCustomerPhotoMessage(state.missing_shots), code, 422);
+    }
+    return state;
+  }
   let state = await rpc(null);
   if (!state.submitted) {
     const errors = [...validateContact(input), validateCustomerPrice(input.customer_expected_price)].filter(Boolean);

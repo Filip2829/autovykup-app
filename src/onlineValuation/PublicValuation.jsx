@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CarFront, Camera, CheckCircle2, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 import {
-  basicValuationShots, customerPhotoShots, customerQuestions, requiredRegistrationShot,
+  customerDocumentShots, customerPhotoShots, customerQuestions, missingCustomerPhotoMessage,
+  missingCustomerPhotoShots, requiredCustomerPhotoShots, requiredRegistrationShot,
   shots, supplementFields, validateContact, validateCustomerPrice,
 } from '../../supabase/functions/_shared/onlineValuation.js';
 import { optimizePhoto, valuationApi } from './api.js';
@@ -10,7 +11,6 @@ import './valuation.css';
 const steps = ['Kontakt', 'Fotografie vozu', 'Stav a historie'];
 const answerLabels = { yes: 'Ano', no: 'Ne', unknown: 'Nevím' };
 const descriptionLabels = { accident: 'Popis havárie', damage: 'Popis současného poškození', faults: 'Popis technických závad' };
-const missingRegistration = 'Přidejte čitelnou fotografii zadní strany technického průkazu.';
 
 function Field({ label, children }) {
   return <label className="ov-field"><span>{label}</span>{children}</label>;
@@ -36,13 +36,18 @@ function Captcha({ onToken }) {
   return <div ref={ref} />;
 }
 
-export function PhotoPicker({ photos, setPhotos, requireRegistration = false }) {
+export function PhotoPicker({ photos, setPhotos, requiredShots = [], onWorkingChange }) {
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
 
+  function setPhotoWork(value) {
+    setWorking(value);
+    onWorkingChange?.(value);
+  }
+
   async function add(files, shot) {
     if (!files.length) return;
-    setWorking(true);
+    setPhotoWork(true);
     setError('');
     try {
       if (photos.length + files.length > 24) throw new Error('Nejvýše 24 fotografií.');
@@ -55,55 +60,61 @@ export function PhotoPicker({ photos, setPhotos, requireRegistration = false }) 
     } catch (e) {
       setError(e.message);
     } finally {
-      setWorking(false);
+      setPhotoWork(false);
     }
   }
 
   async function remove(photo) {
     setError('');
-    setWorking(true);
+    setPhotoWork(true);
     try {
       if (photo.uploaded) await valuationApi('remove_photo', { ...photo.session, photo_id: photo.uploadId });
       setPhotos(current => current.filter(item => item.id !== photo.id));
     } catch (e) {
       setError(e.message);
     } finally {
-      setWorking(false);
+      setPhotoWork(false);
     }
   }
 
+  function renderShot(shot) {
+    const required = requiredShots.includes(shot);
+    const isDocument = customerDocumentShots.includes(shot);
+    const added = photos.filter(photo => photo.shot === shot);
+    const disabled = working || (isDocument && added.length > 0);
+    const onChange = event => {
+      const files = Array.from(event.target.files || []);
+      event.target.value = '';
+      add(files, shot);
+    };
+    return <div className={required ? 'ov-shot ov-shot-required' : 'ov-shot'} key={shot}>
+      <Camera size={24} aria-hidden="true" />
+      <strong>{shots[shot]}</strong>
+      <small>{required ? 'Povinná fotografie' : 'Nepovinné'} · {added.length} ks</small>
+      {shot === requiredRegistrationShot && <p className="ov-hint">Vyfoťte celou zadní stranu ostře, bez odlesků a se čitelným VIN v poli E.</p>}
+      <div className="ov-shot-actions">
+        <label className="ov-upload">Vybrat soubor<input disabled={disabled} aria-label={'Vybrat: ' + shots[shot]} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple={!isDocument} onChange={onChange} /></label>
+        <label className="ov-upload">Vyfotit<input disabled={disabled} aria-label={'Vyfotit: ' + shots[shot]} type="file" accept="image/*" capture="environment" onChange={onChange} /></label>
+      </div>
+      {added.length > 0 && <div className="ov-previews ov-shot-previews">
+        {added.map(photo => <PhotoPreview key={photo.id} photo={photo} onRemove={() => remove(photo)} disabled={working} />)}
+      </div>}
+    </div>;
+  }
+
+  const missingCount = requiredShots.filter(shot => !photos.some(photo => photo.shot === shot)).length;
   return <>
-    <p>Vyfoťte vůz za denního světla a zachyťte celý každý bok. Na technickém průkazu ponechte čitelné VIN v poli E a technické údaje. Jméno a adresu majitele zakryjte.</p>
+    <p>Vyfoťte vůz za denního světla. Na technickém průkazu ponechte čitelné VIN a technické údaje. Jméno a adresu majitele zakryjte.</p>
+    {requiredShots.length > 0 && <p aria-live="polite">Povinné fotografie: {requiredShots.length - missingCount} z {requiredShots.length}</p>}
+    <div className="ov-shots ov-document-shots" role="group" aria-label="Technický průkaz">
+      {customerDocumentShots.map(renderShot)}
+    </div>
     <div className="ov-shots">
-      {customerPhotoShots.map(shot => {
-        const required = requireRegistration && shot === requiredRegistrationShot;
-        const added = photos.filter(photo => photo.shot === shot);
-        const disabled = working || (required && added.length > 0);
-        const onChange = event => {
-          add([...event.target.files], shot);
-          event.target.value = '';
-        };
-        return <div className={required ? 'ov-shot ov-shot-required' : 'ov-shot'} key={shot}>
-          <Camera size={24} aria-hidden="true" />
-          <strong>{shots[shot]}</strong>
-          <small>{required ? 'Povinná fotografie' : basicValuationShots.includes(shot) ? 'Doporučeno' : 'Nepovinné'} · {added.length} ks</small>
-          {required && <p className="ov-hint">Vyfoťte celou zadní stranu ostře, bez odlesků a se čitelným VIN. Čitelnost zkontrolujeme při odeslání.</p>}
-          <div className="ov-shot-actions">
-            <label className="ov-upload">Vybrat fotografii<input disabled={disabled} aria-label={'Vybrat: ' + shots[shot]} type="file" accept="image/jpeg,image/png,image/webp" multiple={!required} onChange={onChange} /></label>
-            <label className="ov-upload">Vyfotit<input disabled={disabled} aria-label={'Vyfotit: ' + shots[shot]} type="file" accept="image/*" capture="environment" onChange={onChange} /></label>
-          </div>
-          {required && added.map(photo => <div className="ov-registration-preview" key={photo.id}><PhotoPreview photo={photo} onRemove={() => remove(photo)} disabled={working} /></div>)}
-        </div>;
-      })}
+      {customerPhotoShots.filter(shot => !customerDocumentShots.includes(shot)).map(renderShot)}
     </div>
     {working && <p role="status">Připravuji fotografie…</p>}
     {error && <p role="alert" className="ov-error">{error}</p>}
-    <div className="ov-previews">
-      {photos.filter(photo => !requireRegistration || photo.shot !== requiredRegistrationShot).map(photo =>
-        <PhotoPreview key={photo.id} photo={photo} onRemove={() => remove(photo)} disabled={working} />
-      )}
-    </div>
-    <p className="ov-hint">JPEG, PNG nebo WebP do 20 MB. Fotografie před odesláním zmenšíme a odstraníme z nich původní metadata.</p>
+    <p className="ov-hint">JPEG, PNG nebo WebP do 20 MB. HEIC podporují prohlížeče, které jej umí otevřít. Fotografie zmenšíme a odstraníme z nich původní metadata.</p>
   </>;
 }
 
@@ -136,6 +147,7 @@ export default function PublicValuation() {
   const [data, setData] = useState({ preferred_contact: 'phone' });
   const [step, setStep] = useState(0);
   const [photos, setPhotos] = useState([]);
+  const [photoWorking, setPhotoWorking] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -144,7 +156,8 @@ export default function PublicValuation() {
   const [captcha, setCaptcha] = useState('');
   const session = useRef(null);
   const lock = useRef(false);
-  const requiredPhoto = photos.some(photo => photo.shot === requiredRegistrationShot);
+  const missingPhotos = missingCustomerPhotoShots(photos.map(photo => photo.shot));
+  const photoError = missingCustomerPhotoMessage(missingPhotos);
   const update = (key, value) => setData(current => ({ ...current, [key]: value }));
 
   function goTo(nextStep) {
@@ -154,7 +167,8 @@ export default function PublicValuation() {
   }
 
   function next() {
-    const errors = step === 0 ? validateContact(data) : requiredPhoto ? [] : [missingRegistration];
+    if (step === 1 && photoWorking) return;
+    const errors = step === 0 ? validateContact(data) : photoError ? [photoError] : [];
     if (errors.length) setError(errors.join(' '));
     else goTo(step + 1);
   }
@@ -164,9 +178,9 @@ export default function PublicValuation() {
     if (lock.current) return;
     if (step < steps.length - 1) { next(); return; }
     const contactErrors = validateContact(data);
-    if (contactErrors.length || !requiredPhoto) {
+    if (contactErrors.length || photoError) {
       goTo(contactErrors.length ? 0 : 1);
-      setError(contactErrors.length ? contactErrors.join(' ') : missingRegistration);
+      setError(contactErrors.length ? contactErrors.join(' ') : photoError);
       return;
     }
     const priceError = validateCustomerPrice(data.customer_expected_price);
@@ -185,7 +199,7 @@ export default function PublicValuation() {
       setPhotos([]);
       window.scrollTo(0, 0);
     } catch (e) {
-      if (e.code === 'registration_required' || e.code === 'registration_unreadable') goTo(1);
+      if (['photos_required', 'registration_required', 'registration_unreadable'].includes(e.code)) goTo(1);
       setError(e.message);
     } finally {
       lock.current = false;
@@ -219,7 +233,7 @@ export default function PublicValuation() {
             {input('email', 'E-mail *', 'email', { autoComplete: 'email', maxLength: 254, required: true })}
             <Field label="Preferovaný kontakt"><select value={data.preferred_contact} onChange={event => update('preferred_contact', event.target.value)}><option value="phone">Telefon</option><option value="email">E-mail</option></select></Field>
           </div>}
-          {step === 1 && <PhotoPicker photos={photos} setPhotos={setPhotos} requireRegistration />}
+          {step === 1 && <PhotoPicker photos={photos} setPhotos={setPhotos} requiredShots={requiredCustomerPhotoShots} onWorkingChange={setPhotoWorking} />}
           {step === 2 && <>
             <div className="ov-questions">{Object.entries(customerQuestions).map(([key, label]) => <div key={key}>
               <div className="ov-question"><span id={'ov-question-' + key}>{label}</span><div className="ov-answers" role="group" aria-labelledby={'ov-question-' + key}>
@@ -240,9 +254,9 @@ export default function PublicValuation() {
             {reading ? <progress /> : <progress max={100} value={progress} />}
           </div>}
           <div className="ov-actions">
-            {step > 0 && <button type="button" onClick={() => goTo(step - 1)}><ChevronLeft size={18} />Zpět</button>}
-            {step < 2 ? <button type="button" className="primary" onClick={next}>Pokračovat<ChevronRight size={18} /></button>
-              : <button type="submit" className="primary">Odeslat žádost o nacenění</button>}
+            {step > 0 && <button type="button" disabled={photoWorking} onClick={() => goTo(step - 1)}><ChevronLeft size={18} />Zpět</button>}
+            {step < 2 ? <button key="continue" type="button" className="primary" disabled={photoWorking} onClick={next}>Pokračovat<ChevronRight size={18} /></button>
+              : <button key="submit" type="submit" className="primary">Odeslat žádost o nacenění</button>}
           </div>
         </fieldset>
       </form>
