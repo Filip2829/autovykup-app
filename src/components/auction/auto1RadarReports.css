@@ -29,8 +29,7 @@
 }
 .auto1ReportDetails,
 .auto1ReportCosts,
-.auto1ReportDecision,
-.auto1ReportEmail label {
+.auto1ReportDecision {
   display: grid;
   gap: 4px;
   align-content: start;
@@ -38,13 +37,10 @@
 .auto1ReportDetails a { color: #a5cdff; width: fit-content; }
 .auto1ReportDetails p,
 .auto1ReportCosts dt,
-.auto1ReportDecision,
-.auto1ReportEmail label { font-size: .88rem; color: #bcc9db; }
+.auto1ReportDecision { font-size: .88rem; color: #bcc9db; }
 .auto1ReportCosts dd { font-weight: 700; }
 .auto1ReportActions { grid-column: 1 / -1; flex-wrap: wrap; }
 .auto1ReportActions button { display: inline-flex; gap: 6px; align-items: center; }
-.auto1ReportEmail { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-.auto1ReportEmail input,
 .auto1ReportDecision select {
   min-height: 36px;
   background: #0c1525;

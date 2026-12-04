@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, ExternalLink, FileText, Mail } from "lucide-react";
-import { buildAuctionReportEml } from "../../auctionRadar/auctionReportMail.js";
+import { Download, ExternalLink, FileText } from "lucide-react";
 import { supabase } from "../../supabase.js";
 import "./auto1RadarReports.css";
 
@@ -14,8 +13,8 @@ const columnList = "listing_id,title,vin,verified_on,total_cost_czk,pdf_name,dec
 const money = new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK", maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "long", timeZone: "UTC" });
 
-function download(contents, type, filename) {
-  const url = URL.createObjectURL(new Blob([contents], { type }));
+function downloadPdf(contents, filename) {
+  const url = URL.createObjectURL(new Blob([contents], { type: "application/pdf" }));
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
@@ -27,33 +26,17 @@ function download(contents, type, filename) {
 
 function Auto1ReportCard({ report, onDecision }) {
   const [busy, setBusy] = useState(false);
-  const [composing, setComposing] = useState(false);
-  const [recipient, setRecipient] = useState("");
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function prepareFile(emailDraft) {
+  async function downloadReport() {
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       const { data, error: requestError } = await supabase.from("auto1_radar_reports")
         .select("pdf_base64,pdf_name").eq("listing_id", report.listing_id).single();
       if (requestError || !data?.pdf_base64) throw new Error("PDF se nepodařilo načíst.");
-      if (emailDraft) {
-        const contents = buildAuctionReportEml({
-          listingId: report.listing_id,
-          recipient,
-          pdfBase64: data.pdf_base64,
-          filename: data.pdf_name,
-        });
-        download(contents, "message/rfc822", `AUTO1-${report.listing_id}.eml`);
-        setMessage("Otevřete stažený e-mail v poštovní aplikaci a odešlete jej. PDF už je přiložené.");
-        setComposing(false);
-      } else {
-        const bytes = Uint8Array.from(atob(data.pdf_base64), character => character.charCodeAt(0));
-        download(bytes, "application/pdf", data.pdf_name);
-      }
+      const bytes = Uint8Array.from(atob(data.pdf_base64), character => character.charCodeAt(0));
+      downloadPdf(bytes, data.pdf_name);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -95,14 +78,8 @@ function Auto1ReportCard({ report, onDecision }) {
         </select>
       </label>
       <div className="auto1ReportActions">
-        <button className="back" type="button" disabled={busy} onClick={() => prepareFile(false)}><Download size={16} /> Stáhnout PDF</button>
-        <button className="primary" type="button" disabled={busy} onClick={() => setComposing(value => !value)}><Mail size={16} /> Připravit e-mail manažerovi</button>
+        <button className="back" type="button" disabled={busy} onClick={downloadReport}><Download size={16} /> Stáhnout PDF</button>
       </div>
-      {composing && <form className="auto1ReportEmail" onSubmit={(event) => { event.preventDefault(); prepareFile(true); }}>
-        <label>E-mail manažera<input type="email" required maxLength={254} value={recipient} onChange={(event) => setRecipient(event.target.value)} /></label>
-        <button className="back" type="submit" disabled={busy}>Stáhnout e-mail s PDF</button>
-      </form>}
-      {message && <p className="auto1ReportFeedback" role="status">{message}</p>}
       {error && <p className="auto1ReportFeedback" role="alert">{error}</p>}
     </article>
   );
