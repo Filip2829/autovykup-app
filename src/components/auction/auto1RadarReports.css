@@ -1,0 +1,60 @@
+.auto1RadarReports {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.auto1RadarReports h3,
+.auto1ReportActions,
+.auto1ReportDetails a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.auto1RadarReports h3,
+.auto1ReportDetails h4,
+.auto1ReportDetails p,
+.auto1ReportCosts,
+.auto1ReportCosts dd,
+.auto1ReportFeedback {
+  margin: 0;
+}
+.auto1ReportCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, auto));
+  gap: 12px 20px;
+  padding: 16px;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  background: #101a2d;
+}
+.auto1ReportDetails,
+.auto1ReportCosts,
+.auto1ReportDecision,
+.auto1ReportEmail label {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.auto1ReportDetails a { color: #a5cdff; width: fit-content; }
+.auto1ReportDetails p,
+.auto1ReportCosts dt,
+.auto1ReportDecision,
+.auto1ReportEmail label { font-size: .88rem; color: #bcc9db; }
+.auto1ReportCosts dd { font-weight: 700; }
+.auto1ReportActions { grid-column: 1 / -1; flex-wrap: wrap; }
+.auto1ReportActions button { display: inline-flex; gap: 6px; align-items: center; }
+.auto1ReportEmail { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.auto1ReportEmail input,
+.auto1ReportDecision select {
+  min-height: 36px;
+  background: #0c1525;
+  color: #f1f5f9;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.auto1ReportFeedback { grid-column: 1 / -1; }
+@media (max-width: 700px) {
+  .auto1ReportCard { grid-template-columns: 1fr 1fr; }
+  .auto1ReportDetails { grid-column: 1 / -1; }
+}

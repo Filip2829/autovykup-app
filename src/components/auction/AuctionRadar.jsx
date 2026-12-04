@@ -19,6 +19,7 @@ import {
   updateAuctionDecision,
 } from "../../services/auctionVehicles.js";
 import { analyzeAuctionListing, applyAuctionAnalysisToForm } from "../../services/auctionListingAnalysis.js";
+import Auto1RadarReports from "./Auto1RadarReports.jsx";
 import "./auctionRadar.css";
 
 const decisionOptions = [
@@ -178,6 +179,8 @@ export default function AuctionRadar({ onBack }) {
           {isFormOpen ? "Zavřít formulář" : "Přidat nabídku"}
         </button>
       </div>
+
+      <Auto1RadarReports />
 
       {saveMessage && <div className="auctionSaveMessage" role="status"><Check size={18} /> {saveMessage}</div>}
       {errorMessage && <div className="auctionErrorMessage" role="alert"><Ban size={18} /> {errorMessage}</div>}
