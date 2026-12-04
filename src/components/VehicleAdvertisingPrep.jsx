@@ -1,5 +1,6 @@
 import PhotoStudio from "../photoStudio/PhotoStudio.jsx";
 import ListingPhotos from "./ListingPhotos.jsx";
+import EquipmentColumns from "./EquipmentColumns.jsx";
 import { buildVehicleListing } from "../utils/vehicleListing.js";
 import "./VehicleAdvertisingPrep.css";
 
@@ -70,10 +71,12 @@ function appendChoice(currentValue, choice) {
 export default function VehicleAdvertisingPrep({
   selectedCar,
   updateCar,
+  compactEquipment = false,
 }) {
   const advertisingData = selectedCar.advertisingData || {};
   const listing = buildVehicleListing(selectedCar);
   const { financing } = listing;
+  const EquipmentList = compactEquipment ? EquipmentColumns : "dl";
 
   function updateAdvertisingField(key, value) {
     updateCar({
@@ -111,11 +114,11 @@ export default function VehicleAdvertisingPrep({
       <section className="listingEquipment" aria-labelledby="listing-equipment">
         <h3 id="listing-equipment">Výbava z karty vozu</h3>
         {listing.groups.length ? (
-          <dl>
+          <EquipmentList {...(compactEquipment ? { as: "dl" } : {})}>
             {listing.groups.map(({ title, items }) => <div key={title}>
               <dt>{title}</dt><dd>{items.join(", ")}</dd>
             </div>)}
-          </dl>
+          </EquipmentList>
         ) : <p>V kartě zatím není vybraná výbava.</p>}
       </section>
 

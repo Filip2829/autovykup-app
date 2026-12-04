@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFormPatch, buildMarketPayload, buildNewInspection, changedEquipmentFields, changedFormFields, readInspectionForm, validateInspectionForm } from './inspectionModel.js';
+import { buildFormPatch, buildMarketPayload, buildNewInspection, changedEquipmentFields, changedFormFields, readDamageNotes, readInspectionForm, validateInspectionForm } from './inspectionModel.js';
 import { buildEquipmentDetailsUpdate } from '../utils/vehicleEquipment.js';
 import { createInspectionService, DuplicateInspectionError } from './inspectionService.js';
 import { readInspectionDraft, reconcileSavedForm, writeInspectionDraft } from './inspectionDraft.js';
@@ -76,6 +76,25 @@ test('conflicting colleague edits fail instead of being overwritten; identical r
   const baseline = readInspectionForm(car); car.km = 70000;
   assert.throws(() => buildFormPatch(car, { km: '60000' }, baseline), /kolega/);
   assert.equal(buildFormPatch(car, { km: '70000' }, baseline).km, 70000);
+});
+
+test('vehicle card can edit or remove existing damage notes without losing photos or other fields', async () => {
+  const client = fakeClient(), service = makeService(client);
+  const car = await service.create(fixture(), uuid);
+  const row = client.tables.cars[0];
+  row.damage_report = { exterior: 'Původní oděrka', interior: 'Původní interiér',
+    inspectionPhotos: [{ id: 'existing', url: 'https://test.supabase.co/existing.jpg' }], repairCostEstimate: 1200 };
+  row.photos = [row.damage_report.inspectionPhotos[0].url];
+  const original = readDamageNotes(row.damage_report, row.technical_params);
+  row.damage_report.interior = 'Doplněno kolegou';
+  const saved = await service.saveDamageNotes(car.id, { exterior: '', note: 'Nová poznámka' }, original);
+  assert.equal(saved.damage_report.exterior, '');
+  assert.equal(saved.damage_report.note, 'Nová poznámka');
+  assert.equal(saved.damage_report.interior, 'Doplněno kolegou');
+  assert.deepEqual(saved.damage_report.inspectionPhotos, row.damage_report.inspectionPhotos);
+  assert.deepEqual(saved.photos, row.photos);
+  assert.equal(saved.damage_report.repairCostEstimate, 1200);
+  await assert.rejects(service.saveDamageNotes(car.id, { interior: 'Moje změna' }, original), /mezitím někdo upravil/);
 });
 
 test('damage notes save without a new photo and stay on the finished vehicle with its photos and analysis', async () => {

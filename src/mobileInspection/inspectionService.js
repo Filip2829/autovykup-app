@@ -1,7 +1,7 @@
 import { validatePriceRecommendationOutput } from "../services/priceRecommendationCore.js";
 import { createPriceRecommendationSnapshotStore } from "../services/priceRecommendationSnapshots.js";
 import {
-  buildEquipmentPatch, buildFormPatch, buildMarketPayload, buildNewInspection, canonicalIdentity,
+  buildDamageNotesPatch, buildEquipmentPatch, buildFormPatch, buildMarketPayload, buildNewInspection, canonicalIdentity,
   changedFormFields, damageAreas, priceFields, readInspectionForm, text,
 } from "./inspectionModel.js";
 
@@ -72,6 +72,9 @@ export function createInspectionService({ client, username, now = () => new Date
       if (!latest.valuation_date && text(form.valuationDate) && priceFields.some(([key]) => key in changes)) update.valuation_date = form.valuationDate;
       return { ...update, ...buildEquipmentPatch({ ...latest, ...update }, equipmentChanges) };
     });
+  }
+  function saveDamageNotes(id, values, original) {
+    return patch(id, latest => buildDamageNotesPatch(latest, values, original));
   }
   async function addNote(id, body, noteKey = uuid()) {
     if (!text(body)) throw new Error("Nejdřív napiš poznámku.");
@@ -309,5 +312,5 @@ export function createInspectionService({ client, username, now = () => new Date
       };
     });
   }
-  return { get, list, create, saveForm, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete, analyzeTechnicalProblem, saveTechnicalProblemAnalysis };
+  return { get, list, create, saveForm, saveDamageNotes, addNote, upload, documents, listDocuments, extract, applyExtraction, estimate, complete, analyzeTechnicalProblem, saveTechnicalProblemAnalysis };
 }

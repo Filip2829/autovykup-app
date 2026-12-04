@@ -11,6 +11,7 @@ export default function VehicleTechnical({
   analyzeVehicleTechnicalData,
   technicalAiLoading,
   moduleContentRef,
+  showTechnicalSummary = true,
 }) {
   const [edits, setEdits] = useState({});
   const technicalParams = { ...selectedCar?.technicalParams, ...edits };
@@ -99,7 +100,7 @@ export default function VehicleTechnical({
           : "Automaticky doplnit technická data"}
       </button>
 
-      {(equipmentHighlights.length > 0 || equipmentLevelStatus) && (
+      {showTechnicalSummary && (equipmentHighlights.length > 0 || equipmentLevelStatus) && (
         <div className="equipmentHighlightsPanel">
           <div className="equipmentHighlightsHeader">
             <div>
@@ -148,7 +149,7 @@ export default function VehicleTechnical({
         </div>
       )}
 
-      {selectedCar.aiDocumentReport && (
+      {showTechnicalSummary && selectedCar.aiDocumentReport && (
         <div className="aiReport">
           <h3>AI poznámka k technickým datům</h3>
           <pre>{selectedCar.aiDocumentReport}</pre>

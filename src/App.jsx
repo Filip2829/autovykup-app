@@ -52,6 +52,7 @@ import TireInventory from "./components/tires/TireInventory.jsx";
 import AuctionRadar from "./components/auction/AuctionRadar.jsx";
 import ValuationInbox, { ValuationMenuCard } from "./onlineValuation/ValuationInbox.jsx";
 import MobileInspection from "./mobileInspection/MobileInspection.jsx";
+import { createInspectionService } from "./mobileInspection/inspectionService.js";
 import StandalonePhotoStudio, { PhotoStudioMenuCard } from "./photoStudio/StandalonePhotoStudio.jsx";
 import {
   createCustomer as createCrmCustomer,
@@ -1696,6 +1697,47 @@ export default function App() {
     event.target.value = "";
   }
 
+  async function addDamagePhotos(files) {
+    if (!selectedCar) return;
+    const { id } = selectedCar;
+    const service = createInspectionService({ client: supabase, username: currentUsername });
+    let uploadedCar;
+    try {
+      for (const file of files) {
+        uploadedCar = await service.upload(id, file, { kind: "damage" });
+      }
+    } finally {
+      if (uploadedCar) applyDamageUpdate(uploadedCar);
+    }
+  }
+
+  async function saveDamageNotes(values, original) {
+    if (!selectedCar) return;
+    const service = createInspectionService({ client: supabase, username: currentUsername });
+    const updated = await service.saveDamageNotes(selectedCar.id, values, original);
+    applyDamageUpdate(updated, values.technicalProblem !== original.technicalProblem);
+  }
+
+  function applyDamageUpdate(raw, updateTechnicalProblem = false) {
+    const { id, photos, damageReport, technicalParams, updated_at, updated_by } = prepareCar(raw);
+    function update(car) {
+      if (car?.id !== id) return car;
+      const updated = { ...car, photos, damageReport, updated_at, updated_by };
+      if (updateTechnicalProblem) {
+        updated.technicalParams = {
+          ...car.technicalParams,
+          mobileInspection: {
+            ...car.technicalParams?.mobileInspection,
+            technicalProblem: technicalParams.mobileInspection?.technicalProblem,
+          },
+        };
+      }
+      return updated;
+    }
+    setSelectedCar(update);
+    setCars(current => current.map(update));
+  }
+
   async function addCebiaFile(event) {
     const file = event.target.files?.[0];
     const url = await uploadFile(file, "cebia");
@@ -1916,7 +1958,9 @@ export default function App() {
     ? getVehicleLifecycleSection(selectedCar.status)
     : "valuation";
   const isStockDetail = !["valuation", "approved_purchase"].includes(selectedLifecycleSection);
-  const priceModule = getAvailableAiModules(selectedLifecycleSection).find(module => module.id === "price-recommendation");
+  const isInStock = selectedLifecycleSection === "stock";
+  const priceModule = !isInStock && getAvailableAiModules(selectedLifecycleSection)
+    .find(module => module.id === "price-recommendation");
   const administrationDocuments = [
     ...(selectedCar?.technicalCardPhotos || []).map(prepareLegacyTechnicalCard),
     ...vehicleDocuments,
@@ -2306,12 +2350,13 @@ export default function App() {
             formatDate={formatDate}
           />
 
-          <div className="card decision">
+          <div className="card decision vehicleStatusCard">
             <h2>Stav vozidla</h2>
             <p>Aktuální stav: {getVehicleStatusLabel(selectedCar.status)}</p>
 
             <AppSelect
               ariaLabel="Stav vozidla"
+              placeholder="Změnit stav"
               value={normalizeVehicleStatus(selectedCar.status)}
               options={vehicleStatusOptions}
               onChange={updateVehicleStatus}
@@ -2391,10 +2436,10 @@ export default function App() {
             </div>
           )}
 
-          <VehicleModuleNavigation isStockDetail={isStockDetail} showPriceRecommendation={Boolean(priceModule)} />
+          <VehicleModuleNavigation isStockDetail={isStockDetail} showIntakeSections={!isInStock} showPriceRecommendation={Boolean(priceModule)} />
 
           <div className="vehicleDetailSections">
-            <section className="vehicleDetailSection" id="vehicle-customer" tabIndex={-1}>
+            {!isInStock && <section className="vehicleDetailSection" id="vehicle-customer" tabIndex={-1}>
               <div className="card decision">
                 <h2>Zákazník</h2>
 
@@ -2459,7 +2504,7 @@ export default function App() {
                   />
                 </div>
               </div>
-            </section>
+            </section>}
 
             <section className="vehicleDetailSection" id="vehicle-checklist" tabIndex={-1}>
               <VehicleChecklist
@@ -2493,21 +2538,23 @@ export default function App() {
                 updateCar={updateCar}
                 analyzeVehicleTechnicalData={analyzeVehicleTechnicalData}
                 technicalAiLoading={technicalAiLoading}
+                showTechnicalSummary={!isInStock}
               />
             </section>
 
             <section className="vehicleDetailSection" id="vehicle-equipment" tabIndex={-1}>
-              <VehicleEquipment key={selectedCar.id} selectedCar={selectedCar} updateCar={updateCar} vehicleDocuments={vehicleDocuments} vehicleDocumentsLoading={vehicleDocumentsLoading} />
+              <VehicleEquipment key={selectedCar.id} selectedCar={selectedCar} updateCar={updateCar} vehicleDocuments={vehicleDocuments} vehicleDocumentsLoading={vehicleDocumentsLoading} compactGroups={isInStock} />
             </section>
 
             <section className="vehicleDetailSection" id="vehicle-damage" tabIndex={-1}>
               <VehicleDamage
                 selectedCar={selectedCar}
-                updateCar={updateCar}
+                saveDamageNotes={saveDamageNotes}
+                addDamagePhotos={addDamagePhotos}
               />
             </section>
 
-            <section className="vehicleDetailSection" id="vehicle-valuation" tabIndex={-1}>
+            {!isInStock && <section className="vehicleDetailSection" id="vehicle-valuation" tabIndex={-1}>
               <VehiclePricing
                 selectedCar={selectedCar}
                 setSelectedCar={setSelectedCar}
@@ -2518,7 +2565,7 @@ export default function App() {
                 onSaved={synchronizeVehicleMatches}
                 validateBeforeSave={validateCarForCrmMatching}
               />
-            </section>
+            </section>}
 
             {priceModule && (
               <section className="vehicleDetailSection" id="vehicle-aiAssistant" tabIndex={-1}>
@@ -2565,6 +2612,7 @@ export default function App() {
                   <VehicleAdvertisingPrep
                     selectedCar={selectedCar}
                     updateCar={updateCar}
+                    compactEquipment={isInStock}
                   />
 
                   <CustomerEmailText

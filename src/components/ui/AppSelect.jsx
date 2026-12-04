@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-export default function AppSelect({ value, options, onChange, ariaLabel }) {
+export default function AppSelect({ value, options, onChange, ariaLabel, placeholder }) {
   const [isOpen, setIsOpen] = useState(false);
   const selectRef = useRef(null);
   const selectedOption =
-    options.find((option) => option.value === value) || options[0];
+    options.find((option) => option.value === value) || (placeholder ? null : options[0]);
 
   useEffect(() => {
     function closeOnOutsideClick(event) {
@@ -43,7 +43,7 @@ export default function AppSelect({ value, options, onChange, ariaLabel }) {
         aria-expanded={isOpen}
         onClick={() => setIsOpen((currentValue) => !currentValue)}
       >
-        <span>{selectedOption?.label || ""}</span>
+        <span>{selectedOption?.label || placeholder || ""}</span>
         <span className="appSelectArrow">▾</span>
       </button>
 

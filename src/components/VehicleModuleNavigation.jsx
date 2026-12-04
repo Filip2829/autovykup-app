@@ -16,9 +16,9 @@ const stockSections = [
   ["advertising", "Inzerce"],
 ];
 
-export default function VehicleModuleNavigation({ isStockDetail, showPriceRecommendation }) {
+export default function VehicleModuleNavigation({ isStockDetail, showIntakeSections = true, showPriceRecommendation }) {
   const links = [
-    ...sections,
+    ...sections.filter(([key]) => showIntakeSections || (key !== "customer" && key !== "valuation")),
     ...(showPriceRecommendation ? [["aiAssistant", "AI nacenění"]] : []),
     ...(isStockDetail ? stockSections : []),
   ];

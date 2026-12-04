@@ -24,8 +24,47 @@ export const damageAreas = [
   ["exterior", "Karoserie"], ["interior", "Interiér"], ["technical", "Mechanika"],
   ["tiresBrakes", "Pneumatiky / brzdy"], ["glassLights", "Skla / světla"], ["otherDamage", "Ostatní"],
 ];
+export const damageNoteFields = [
+  ["note", "Poznámka k poškození"],
+  ["overallCondition", "Celkový stav"],
+  ...damageAreas,
+  ["technicalProblem", "Technická závada z mobilní prohlídky"],
+];
 export const text = value => value == null ? "" : String(value).trim();
 export const canonicalIdentity = value => text(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+export function readDamageNotes(report, technical) {
+  return Object.fromEntries(damageNoteFields.map(([key]) => [
+    key,
+    text(key === "technicalProblem" ? technical?.mobileInspection?.technicalProblem?.note : report?.[key]),
+  ]));
+}
+
+export function buildDamageNotesPatch(car, values, original) {
+  const current = readDamageNotes(car.damage_report, car.technical_params);
+  const patch = {};
+  for (const [key, label] of damageNoteFields) {
+    if (!(key in values) || text(values[key]) === text(original[key])) continue;
+    const value = text(values[key]);
+    if (current[key] === value) continue;
+    if (current[key] !== text(original[key])) {
+      throw new Error(`Poznámku „${label}“ mezitím někdo upravil. Otevři editor znovu a porovnej změny.`);
+    }
+    if (key === "technicalProblem") {
+      const technical = car.technical_params || {};
+      const inspection = technical.mobileInspection || {};
+      patch.technical_params = {
+        ...technical,
+        mobileInspection: { ...inspection, technicalProblem: { note: value } },
+      };
+    } else {
+      patch.damage_report ||= { ...car.damage_report };
+      patch.damage_report[key] = value;
+    }
+  }
+  return patch;
+}
+
 export function pragueDate(date = new Date()) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(date);
 }
