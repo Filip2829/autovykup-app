@@ -611,3 +611,35 @@ test("odpočet DPH na ceduli používá potvrzenou možnost, nikoli neověřené
   assert.equal(vat({ vatDeductible: true, onlineValuation: { vat: "yes" } }), true);
   assert.equal(vat({}), false);
 });
+
+test("cedule nabízí další argumenty jen z doložených údajů", () => {
+  const car = {
+    technicalParams: {
+      stkValidUntil: "2027-02-01", ownersCount: 1, origin: "Česká republika", drive: "4x4",
+      equipmentDetails: { secondWheelSet: "yes", twoKeys: "yes" },
+    },
+    checklist: { "Servisní historie": true, "Mechanická prohlídka + diagnostika": true },
+    cebiaFiles: ["report.pdf"],
+  };
+  const vehicle = buildMarketingVehicle(car, { today: "2026-12-04" });
+  assert.equal(vehicle.specs.serviceHistoryConfirmed, true);
+  assert.deepEqual(vehicle.salesReasons, [
+    "Doložená servisní historie", "Po mechanické kontrole a diagnostice", "Platná STK do 01.02.2027",
+    "Český původ", "Jeden evidovaný majitel", "Druhá sada kol", "Dva klíče", "Pohon všech kol",
+  ]);
+  const unconfirmed = buildMarketingVehicle({
+    ...car,
+    checklist: {},
+    advertisingData: { highlights: "Pravidelný servis", keyCount: 1 },
+  }, { today: "2027-02-02" });
+  assert.equal(unconfirmed.specs.serviceHistoryConfirmed, false);
+  assert.doesNotMatch(unconfirmed.salesReasons.join("\n"), /servis|STK|klíč|CEBIA/i);
+});
+
+test("cedule překládá evidenční zkratky paliva", () => {
+  const fuel = value => buildMarketingVehicle({ technicalParams: { fuel: value } }).specs.fuel;
+  assert.equal(fuel("BA"), "Benzín");
+  assert.equal(fuel("BA 95 B"), "Benzín");
+  assert.equal(fuel("NM"), "Diesel");
+  assert.equal(fuel("BA + LPG"), "Benzín + LPG");
+});

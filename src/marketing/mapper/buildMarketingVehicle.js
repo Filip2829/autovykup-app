@@ -1,10 +1,11 @@
 import { formatVehicleCurrency } from "../../utils/vehicleEconomy.js";
 import { buildVehicleProfile } from "../../utils/buildVehicleProfile.js";
-import { normalizeEquipment } from "../../utils/vehicleEquipment.js";
+import { getEquipmentDetails, normalizeEquipment } from "../../utils/vehicleEquipment.js";
 import { getListingFinancing, normalizeCalendarDate } from "../../utils/vehicleListing.js";
 import { getOnlineListingFacts } from "../../utils/buildOnlineListingText.js";
 
 const fallbackText = "Neuvedeno";
+const pragueDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" });
 
 const priorityEquipment = [
   "Automatická klimatizace",
@@ -91,17 +92,19 @@ function getSelectedEquipment(equipment = {}, limit = 18) {
   return [...prioritySelected, ...remainingSelected].slice(0, limit);
 }
 
-function formatStkDate(value) {
-  const date = normalizeCalendarDate(value);
-  return date ? date.split("-").reverse().join(".") : fallbackText;
-}
-
 function formatDrive(value) {
   const drive = getValue(value);
   const axles = drive.toLowerCase().replace(/\s/gu, "").replace("×", "x");
   if (axles === "4x2") return "Přední";
   if (axles === "4x4") return "4x4";
   return drive;
+}
+
+function formatFuel(value) {
+  const fuel = getValue(value);
+  if (/^BA(?:\s*\d{2,3}(?:\s*\w+)?)?$/iu.test(fuel)) return "Benzín";
+  if (/^NM$/iu.test(fuel)) return "Diesel";
+  return fuel.replace(/^BA(?=\s*\+)/iu, "Benzín");
 }
 
 function getHighlights(car, serviceHistory) {
@@ -184,7 +187,7 @@ function buildReadiness(vehicle) {
   };
 }
 
-export function buildMarketingVehicle(selectedCar, { documents = [] } = {}) {
+export function buildMarketingVehicle(selectedCar, { documents = [], today = pragueDate.format(new Date()) } = {}) {
   const car = selectedCar || {};
   const vehicleProfile = buildVehicleProfile(selectedCar);
   const technicalParams = car.technicalParams || {};
@@ -209,10 +212,30 @@ export function buildMarketingVehicle(selectedCar, { documents = [] } = {}) {
     .map(value => getOptionalValue(value)).find(value => /^\d+$/.test(value));
   const vatDeductible = technicalParams.vatDeductible === true ||
     (technicalParams.vatDeductible === "yes" && technicalParams.onlineValuation?.vat !== "yes");
+  const origin = getValue(cebiaHistory.countryOfOrigin, technicalParams.origin);
+  const drive = formatDrive(profileTechnical?.drive);
+  const stkDate = normalizeCalendarDate(hasMarketingTechnicalParams ? history.stk : "");
+  const stk = stkDate ? stkDate.split("-").reverse().join(".") : fallbackText;
+  const equipmentDetails = getEquipmentDetails(car);
+  const storedKeys = getOptionalValue(advertisingData.keyCount);
+  const hasTwoKeys = equipmentDetails.twoKeys !== "no" &&
+    (storedKeys === "2" || (!storedKeys && (equipmentDetails.twoKeys === "yes" || car.checklist?.["Počet klíčů 2x"] === true)));
+  const mechanicalInspection = car.checklist?.["Mechanická prohlídka + diagnostika"] === true;
   const guarantees = [
     facts.includes("Pravidelný servis") ? "Pravidelný servis" : history.serviceHistoryConfirmed && "Doložená servisní historie",
-    car.checklist?.["Mechanická prohlídka + diagnostika"] === true && "Mechanická prohlídka a diagnostika",
+    mechanicalInspection && "Mechanická prohlídka a diagnostika",
     verifiedCebia && "Prověřeno CEBIA",
+  ].filter(Boolean);
+  const salesReasons = [
+    history.serviceHistoryConfirmed && "Doložená servisní historie",
+    mechanicalInspection && "Po mechanické kontrole a diagnostice",
+    stkDate && stkDate >= today && `Platná STK do ${stk}`,
+    /^(?:česká republika|čr|cz|česko)$/iu.test(origin) && "Český původ",
+    ownersCount === "1" && "Jeden evidovaný majitel",
+    equipmentDetails.secondWheelSet === "yes" && "Druhá sada kol",
+    hasTwoKeys && "Dva klíče",
+    drive === "4x4" && "Pohon všech kol",
+    car.checklist?.["Provedeno čištění"] === true && "Vůz po čištění",
   ].filter(Boolean);
 
   const vehicle = {
@@ -223,20 +246,21 @@ export function buildMarketingVehicle(selectedCar, { documents = [] } = {}) {
       profileTechnical?.engine
     ),
     price: expectedSalePrice,
-    financing: getListingFinancing(vehicleProfile.technical),
+    financing: getListingFinancing(vehicleProfile.technical, today),
     heroImage: vehicleProfile.media.heroPhoto,
     vin: maskVin(vehicleProfile.identity.vin),
     specs: {
       year: getValue(profileYear),
       mileage: formatMileage(vehicleProfile.technical.mileage),
-      fuel: getValue(profileTechnical?.fuel),
+      fuel: formatFuel(profileTechnical?.fuel),
       transmission: getValue(profileTechnical?.transmission),
       power: hasValue(profileTechnical?.powerKw)
         ? `${profileTechnical.powerKw} kW`
         : fallbackText,
-      origin: getValue(cebiaHistory.countryOfOrigin, technicalParams.origin),
+      origin,
       firstOwner: getFirstOwner(car),
       serviceHistory,
+      serviceHistoryConfirmed: history.serviceHistoryConfirmed,
       ownersCount: getValue(ownersCount),
       warranty: getValue(
         vehicleProfile.history.warranty,
@@ -250,17 +274,18 @@ export function buildMarketingVehicle(selectedCar, { documents = [] } = {}) {
       power: hasValue(profileTechnical?.powerKw)
         ? `${profileTechnical.powerKw} kW`
         : fallbackText,
-      drive: formatDrive(profileTechnical?.drive),
+      drive,
       equipmentLevel: getValue(profileTechnical?.equipmentLevel),
       consumption: getValue(profileTechnical?.consumption),
       emissions: getValue(profileTechnical?.emissions),
       color: getValue(profileTechnical?.color),
       bodyType: getValue(profileTechnical?.bodyType),
-      stk: formatStkDate(hasMarketingTechnicalParams ? history.stk : ""),
+      stk,
     },
     equipment: getSelectedEquipment(car.equipment),
     highlights: getHighlights(car, serviceHistory),
     guarantees,
+    salesReasons,
     verifiedCebia,
     vatDeductible,
     condition: getValue(

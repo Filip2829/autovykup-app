@@ -330,23 +330,23 @@
   margin: 0 0 9px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   color: var(--oc-black);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 950;
-  line-height: 1;
+  line-height: 1.08;
   text-transform: uppercase;
 }
 
 .ocSectionTitle span {
-  width: 25px;
-  height: 25px;
+  flex: 0 0 27px;
+  height: 27px;
   border: 1.5px solid var(--oc-black);
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 900;
 }
 
@@ -357,9 +357,9 @@
   columns: 1;
   gap: 10px;
   color: var(--oc-black);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.42;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.22;
   overflow: hidden;
 }
 
@@ -379,12 +379,11 @@
   padding: 0;
   list-style: none;
   text-align: left;
-  font-size: 14px;
 }
 
 .ocThreeColumns > .ocPanel:first-child .ocBulletList li {
   margin: 0;
-  padding: 4px 0 5px 13px;
+  padding: 3px 0 4px 14px;
   border-bottom: 1px solid var(--oc-soft-line);
   position: relative;
 }
@@ -392,9 +391,9 @@
 .ocThreeColumns > .ocPanel:first-child .ocBulletList li::before {
   content: "";
   position: absolute;
-  inset: .82em auto auto 0;
-  width: 5px;
-  height: 5px;
+  inset: .62em auto auto 0;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--oc-orange);
 }
@@ -421,7 +420,7 @@
   left: 0;
   top: 0;
   color: var(--oc-black);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 950;
 }
 
@@ -435,7 +434,8 @@
 }
 
 .ocSalesPanel .ocCheckList {
-  gap: 12px;
+  font-size: 19px;
+  line-height: 1.2;
 }
 
 .ocSalesPanel .ocCheckList li::before {

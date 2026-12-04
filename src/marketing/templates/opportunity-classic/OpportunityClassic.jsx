@@ -109,7 +109,7 @@ function SectionTitle({ icon, children }) {
 export default function OpportunityClassic({ vehicle, cardRef }) {
   const price = getPriceParts(vehicle.price);
   const canFinance = vehicle.financing?.status === "eligible";
-  const whyBuyItems = getShortItems(vehicle.guarantees?.filter(item => item !== "Prověřeno CEBIA"), 5);
+  const whyBuyItems = getShortItems(vehicle.salesReasons, 6);
 
   const basicRows = [
     { label: "Počet dveří / míst", value: vehicle.technical.doors },
@@ -117,7 +117,7 @@ export default function OpportunityClassic({ vehicle, cardRef }) {
     { label: "Barva", value: vehicle.technical.color },
     { label: "Původ", value: vehicle.specs.origin },
     { label: "Počet majitelů", value: vehicle.specs.ownersCount },
-    { label: "Servisní historie", value: vehicle.specs.serviceHistory },
+    { label: "Doložená servisní historie", value: vehicle.specs.serviceHistoryConfirmed ? "Ano" : "Ne" },
     { label: "STK", value: vehicle.technical.stk },
     { label: "Výbava", value: vehicle.technical.equipmentLevel },
   ];
