@@ -1,3 +1,4 @@
+import { useState } from "react";
 import PhotoStudio from "../photoStudio/PhotoStudio.jsx";
 import ListingPhotos from "./ListingPhotos.jsx";
 import { buildVehicleListing } from "../utils/vehicleListing.js";
@@ -69,6 +70,71 @@ function appendChoice(currentValue, choice) {
   return `${trimmedCurrentValue}\n${choice}`;
 }
 
+const stockPriceFields = [
+  { key: "purchasePrice", label: "Výkupní cena vozu" },
+  { key: "expectedSalePrice", label: "Prodejní cena vozu" },
+];
+
+function StockVehiclePrices({ vehicle, updateCar }) {
+  const [draft, setDraft] = useState(null);
+  const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function savePrices(event) {
+    event.preventDefault();
+    if (!draft || saving) return;
+    setSaving(true);
+    setStatus("");
+    try {
+      const saved = await updateCar({ ...vehicle, ...draft });
+      if (saved === false) {
+        setStatus("error");
+        return;
+      }
+      setDraft(null);
+      setStatus("saved");
+    } catch {
+      setStatus("error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="listingPrices" aria-labelledby="listing-prices-heading" onSubmit={savePrices}>
+      <h3 id="listing-prices-heading">Ceny vozu</h3>
+      <table>
+        <tbody>
+          {stockPriceFields.map(({ key, label }) => (
+            <tr key={key}>
+              <th scope="row"><label htmlFor={`listing-price-${key}`}>{label}</label></th>
+              <td>
+                <div className="listingPriceInput">
+                  <input id={`listing-price-${key}`} type="number" min="0" step="1" inputMode="numeric"
+                    value={draft?.[key] ?? vehicle[key] ?? ""} disabled={saving}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setDraft((current) => ({ ...current, [key]: value }));
+                      setStatus("");
+                    }} />
+                  <span>Kč</span>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="listingPriceActions">
+        <button type="submit" className="primary" disabled={!draft || saving}>
+          {saving ? "Ukládám…" : "Uložit ceny"}
+        </button>
+        {status === "saved" && <span className="okText" role="status">Ceny uloženy.</span>}
+        {status === "error" && <span className="badText" role="alert">Ceny se nepodařilo uložit.</span>}
+      </div>
+    </form>
+  );
+}
+
 export default function VehicleAdvertisingPrep({
   selectedCar,
   updateCar,
@@ -109,6 +175,8 @@ export default function VehicleAdvertisingPrep({
         <h3>Evidovaný stav vozu</h3>
         <p>{listing.condition}</p>
       </section>}
+
+      <StockVehiclePrices key={selectedCar.id} vehicle={selectedCar} updateCar={updateCar} />
 
       <div className="formGrid">
         {advertisingFields.map((field) => (

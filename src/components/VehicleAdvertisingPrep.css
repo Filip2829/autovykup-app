@@ -3,6 +3,43 @@
   margin-block: 18px;
 }
 
+.listingPrices {
+  max-width: 640px;
+  margin: 18px auto;
+}
+
+.listingPrices table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 8px;
+  text-align: left;
+}
+
+.listingPrices :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, .24);
+}
+
+.listingPrices th { width: 45%; }
+
+.listingPriceInput,
+.listingPriceActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.listingPriceInput input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+
+.listingPriceActions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
 .listingFacts label {
   display: grid;
   align-content: start;
