@@ -75,10 +75,22 @@ const stockPriceFields = [
   { key: "expectedSalePrice", label: "Prodejní cena vozu" },
 ];
 
+const stockPriceFormat = new Intl.NumberFormat("cs-CZ", {
+  style: "currency",
+  currency: "CZK",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
 function StockVehiclePrices({ vehicle, updateCar }) {
   const [draft, setDraft] = useState(null);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const prices = { ...vehicle, ...draft };
+  const hasBothPrices = stockPriceFields.every(({ key }) => (
+    String(prices[key] ?? "").trim() !== "" && Number.isFinite(Number(prices[key]))
+  ));
+  const margin = hasBothPrices ? Number(prices.expectedSalePrice) - Number(prices.purchasePrice) : null;
 
   async function savePrices(event) {
     event.preventDefault();
@@ -111,7 +123,7 @@ function StockVehiclePrices({ vehicle, updateCar }) {
               <td>
                 <div className="listingPriceInput">
                   <input id={`listing-price-${key}`} type="number" min="0" step="1" inputMode="numeric"
-                    value={draft?.[key] ?? vehicle[key] ?? ""} disabled={saving}
+                    value={prices[key] ?? ""} disabled={saving}
                     onChange={(event) => {
                       const value = event.target.value;
                       setDraft((current) => ({ ...current, [key]: value }));
@@ -122,6 +134,10 @@ function StockVehiclePrices({ vehicle, updateCar }) {
               </td>
             </tr>
           ))}
+          <tr>
+            <th scope="row">Marže</th>
+            <td><strong>{margin === null ? "—" : stockPriceFormat.format(margin)}</strong></td>
+          </tr>
         </tbody>
       </table>
       <div className="listingPriceActions">
