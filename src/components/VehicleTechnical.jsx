@@ -256,6 +256,17 @@ export default function VehicleTechnical({
           />
         </div>
 
+        <label>
+          <span className="label">Země první registrace</span>
+          <input
+            placeholder="Např. Česko, Německo"
+            value={getTechnicalParam("firstRegistrationCountry")}
+            onChange={(event) =>
+              updateTechnicalParam("firstRegistrationCountry", event.target.value)
+            }
+          />
+        </label>
+
         <div>
           <p className="label">První registrace v ČR</p>
           <input

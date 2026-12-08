@@ -28,6 +28,7 @@ function completeVehicle(overrides = {}) {
       color: "Modrá",
       bodyType: "Kombi",
       stkValidUntil: "2027-05-01",
+      firstRegistrationCountry: "Česko",
       warranty: "12 měsíců",
     },
     equipment: {
@@ -615,7 +616,7 @@ test("odpočet DPH na ceduli používá potvrzenou možnost, nikoli neověřené
 test("cedule nabízí další argumenty jen z doložených údajů", () => {
   const car = {
     technicalParams: {
-      stkValidUntil: "2027-02-01", ownersCount: 1, origin: "Česká republika", drive: "4x4",
+      stkValidUntil: "2027-02-01", ownersCount: 1, firstRegistrationCountry: "Česká republika", drive: "4x4",
       equipmentDetails: { secondWheelSet: "yes", twoKeys: "yes" },
     },
     checklist: { "Servisní historie": true, "Mechanická prohlídka + diagnostika": true },
@@ -639,7 +640,7 @@ test("cedule nabízí další argumenty jen z doložených údajů", () => {
 test("cedule upřednostní zaznamenanou přípravu, výbavu a výslovně uvedené garance", () => {
   const car = {
     km: 85000,
-    technicalParams: { origin: "Česká republika" },
+    technicalParams: { firstRegistrationCountry: "Česká republika" },
     cebiaHistory: { mileageSuspicion: "Bez zjevného podezření podle dostupných záznamů" },
     advertisingData: { highlights: "Garance nájezdu kilometrů\nGarance původu vozidla",
       repairs: "Po servisní kontrole\nProfesionálně vyčištěno" },
@@ -650,11 +651,22 @@ test("cedule upřednostní zaznamenanou přípravu, výbavu a výslovně uveden�
     "Garance nájezdu kilometrů", "Garance původu vozidla", "Profesionálně vyčištěno",
     "Po servisní kontrole", "Bohatá výbava",
   ]);
-  const disputed = buildMarketingVehicle({ ...car, technicalParams: { origin: "Neznámý" },
+  const disputed = buildMarketingVehicle({ ...car, technicalParams: {},
     cebiaHistory: { mileageSuspicion: "V protokolu je pokles nájezdu." } });
   assert.doesNotMatch(disputed.salesReasons.join("\n"), /Garance/);
   const sparse = buildMarketingVehicle({ ...car, advertisingData: { highlights: "Bohatá výbava" }, equipment: { Navigace: true } });
   assert.doesNotMatch(sparse.salesReasons.join("\n"), /Garance|Bohatá výbava/);
+});
+
+test("původ na ceduli určuje první registrace", () => {
+  const car = { cebiaHistory: { countryOfOrigin: "Rumunsko" } };
+  const origin = technicalParams => buildMarketingVehicle({ ...car, technicalParams }).specs.origin;
+
+  assert.equal(origin({ firstRegistration: "2018-04-16", registrationInCzechia: "16. 4. 2018" }), "Česko");
+  assert.equal(origin({ firstRegistrationCountry: "Německo", firstRegistration: "2018-04-16" }), "Německo");
+  assert.equal(origin({ firstRegistration: "2018-04-16", registrationInCzechia: "2020-04-16" }), fallbackText);
+  assert.equal(origin({ firstRegistration: "2018", registrationInCzechia: "2018" }), fallbackText);
+  assert.equal(origin({}), fallbackText);
 });
 
 test("cedule překládá evidenční zkratky paliva", () => {

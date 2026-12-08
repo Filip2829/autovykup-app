@@ -114,7 +114,20 @@ function formatFuel(value) {
   return fuel.replace(/^BA(?=\s*\+)/iu, "Benzín");
 }
 
-function getHighlights(car, serviceHistory) {
+function getFirstRegistrationCountry(technical) {
+  const recordedCountry = getOptionalValue(technical.firstRegistrationCountry);
+  if (recordedCountry) {
+    return /^(?:česká republika|čr|cz|česko)$/iu.test(recordedCountry)
+      ? "Česko"
+      : recordedCountry;
+  }
+
+  const firstRegistration = normalizeCalendarDate(technical.firstRegistration);
+  const czechRegistration = normalizeCalendarDate(technical.registrationInCzechia);
+  return firstRegistration && firstRegistration === czechRegistration ? "Česko" : fallbackText;
+}
+
+function getHighlights(car, serviceHistory, origin) {
   const explicitHighlights = getLines(car.advertisingData?.highlights, 5);
   if (explicitHighlights.length > 0) return explicitHighlights;
 
@@ -125,13 +138,7 @@ function getHighlights(car, serviceHistory) {
     highlights.push("Nízký nájezd");
   }
 
-  if (
-    String(car.cebiaHistory?.countryOfOrigin || "")
-      .toLowerCase()
-      .includes("čr")
-  ) {
-    highlights.push("České auto");
-  }
+  if (origin === "Česko") highlights.push("České auto");
 
   if (serviceHistory === "Doložená") highlights.push("Doložená servisní historie");
 
@@ -219,7 +226,7 @@ export function buildMarketingVehicle(selectedCar, { documents = [], today = pra
     .map(value => getOptionalValue(value)).find(value => /^\d+$/.test(value));
   const vatDeductible = technicalParams.vatDeductible === true ||
     (technicalParams.vatDeductible === "yes" && technicalParams.onlineValuation?.vat !== "yes");
-  const origin = getValue(cebiaHistory.countryOfOrigin, technicalParams.origin);
+  const origin = getFirstRegistrationCountry(technicalParams);
   const drive = formatDrive(profileTechnical?.drive);
   const stkDate = normalizeCalendarDate(hasMarketingTechnicalParams ? history.stk : "");
   const stk = stkDate ? stkDate.split("-").reverse().join(".") : fallbackText;
@@ -252,7 +259,7 @@ export function buildMarketingVehicle(selectedCar, { documents = [], today = pra
     richEquipment && "Bohatá výbava",
     history.serviceHistoryConfirmed && "Doložená servisní historie",
     stkDate && stkDate >= today && `Platná STK do ${stk}`,
-    /^(?:česká republika|čr|cz|česko)$/iu.test(origin) && "Český původ",
+    origin === "Česko" && "Český původ",
     ownersCount === "1" && "Jeden evidovaný majitel",
     equipmentDetails.secondWheelSet === "yes" && "Druhá sada kol",
     hasTwoKeys && "Dva klíče",
@@ -304,7 +311,7 @@ export function buildMarketingVehicle(selectedCar, { documents = [], today = pra
       stk,
     },
     equipment,
-    highlights: getHighlights(car, serviceHistory),
+    highlights: getHighlights(car, serviceHistory, origin),
     guarantees,
     salesReasons,
     verifiedCebia,
