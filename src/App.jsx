@@ -2436,7 +2436,7 @@ export default function App() {
             </div>
           )}
 
-          <VehicleModuleNavigation isStockDetail={isStockDetail} showIntakeSections={!isInStock} showPriceRecommendation={Boolean(priceModule)} />
+          <VehicleModuleNavigation isStockDetail={isStockDetail} showCustomer={!isInStock} showPriceRecommendation={Boolean(priceModule)} />
 
           <div className="vehicleDetailSections">
             {!isInStock && <section className="vehicleDetailSection" id="vehicle-customer" tabIndex={-1}>
@@ -2538,12 +2538,11 @@ export default function App() {
                 updateCar={updateCar}
                 analyzeVehicleTechnicalData={analyzeVehicleTechnicalData}
                 technicalAiLoading={technicalAiLoading}
-                showTechnicalSummary={!isInStock}
               />
             </section>
 
             <section className="vehicleDetailSection" id="vehicle-equipment" tabIndex={-1}>
-              <VehicleEquipment key={selectedCar.id} selectedCar={selectedCar} updateCar={updateCar} vehicleDocuments={vehicleDocuments} vehicleDocumentsLoading={vehicleDocumentsLoading} compactGroups={isInStock} />
+              <VehicleEquipment key={selectedCar.id} selectedCar={selectedCar} updateCar={updateCar} vehicleDocuments={vehicleDocuments} vehicleDocumentsLoading={vehicleDocumentsLoading} compactGroups />
             </section>
 
             <section className="vehicleDetailSection" id="vehicle-damage" tabIndex={-1}>
@@ -2554,7 +2553,7 @@ export default function App() {
               />
             </section>
 
-            {!isInStock && <section className="vehicleDetailSection" id="vehicle-valuation" tabIndex={-1}>
+            <section className="vehicleDetailSection" id="vehicle-valuation" tabIndex={-1}>
               <VehiclePricing
                 selectedCar={selectedCar}
                 setSelectedCar={setSelectedCar}
@@ -2565,7 +2564,7 @@ export default function App() {
                 onSaved={synchronizeVehicleMatches}
                 validateBeforeSave={validateCarForCrmMatching}
               />
-            </section>}
+            </section>
 
             {priceModule && (
               <section className="vehicleDetailSection" id="vehicle-aiAssistant" tabIndex={-1}>
