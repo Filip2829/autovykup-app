@@ -53,7 +53,6 @@ import AuctionRadar from "./components/auction/AuctionRadar.jsx";
 import ValuationInbox, { ValuationMenuCard } from "./onlineValuation/ValuationInbox.jsx";
 import MobileInspection from "./mobileInspection/MobileInspection.jsx";
 import { createInspectionService } from "./mobileInspection/inspectionService.js";
-import StandalonePhotoStudio, { PhotoStudioMenuCard } from "./photoStudio/StandalonePhotoStudio.jsx";
 import {
   createCustomer as createCrmCustomer,
   deleteCustomer as deleteCrmCustomer,
@@ -2027,7 +2026,6 @@ export default function App() {
             <p>Vyber, s čím chceš pracovat.</p>
 
             <div className="grid">
-              <PhotoStudioMenuCard onOpen={() => setView("photoStudio")} />
               <div className="module">
                 <Smartphone />
                 <h3>Mobilní nacenění</h3>
@@ -2123,7 +2121,6 @@ export default function App() {
         </section>
       )}
 
-      {view === "photoStudio" && <StandalonePhotoStudio key={user.id} onBack={() => setView("home")} />}
 
       {view === "mobileInspection" && (
         <MobileInspection

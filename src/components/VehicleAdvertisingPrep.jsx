@@ -1,5 +1,4 @@
 import { useState } from "react";
-import PhotoStudio from "../photoStudio/PhotoStudio.jsx";
 import ListingPhotos from "./ListingPhotos.jsx";
 import { buildVehicleListing } from "../utils/vehicleListing.js";
 import "./VehicleAdvertisingPrep.css";
@@ -255,10 +254,6 @@ export default function VehicleAdvertisingPrep({
         ))}
       </div>
     </div>
-    <details className="listingStudio">
-      <summary>Fotostudio a zpracování fotografií</summary>
-      <PhotoStudio key={selectedCar.id} carId={selectedCar.id} carName={selectedCar.name} />
-    </details>
     </>
   );
 }

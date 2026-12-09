@@ -51,12 +51,6 @@
   box-sizing: border-box;
 }
 
-.listingStudio > summary {
-  padding: 14px 0;
-  cursor: pointer;
-  font-weight: 600;
-}
-
 .listingPhotos .photoItem img {
   width: 100%;
 }

@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase.js";
-import { validatePhoto } from "../photoStudio/model.js";
 
 const pageSize = 100;
 const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+function validatePhoto(file) {
+  if (!Object.hasOwn(extensions, file.type)) {
+    throw new Error("Použijte JPG, PNG nebo WebP. HEIC nejprve převeďte do JPG.");
+  }
+  if (!file.size || file.size > 12 * 1024 * 1024) {
+    throw new Error("Fotografie může mít nejvýše 12 MB.");
+  }
+}
 
 function photoBucket() {
   return supabase.storage.from("vehicle-documents");
