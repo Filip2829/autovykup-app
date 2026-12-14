@@ -2283,16 +2283,17 @@ export default function App() {
                     onClick={() => selectCar(car)}
                   >
                     {car.photos?.[0] && (
-                      <img
-                        src={car.photos[0]}
-                        alt="Náhled vozu"
-                        className="carPreview"
+                      <button
+                        type="button"
+                        className="carPreviewButton"
+                        aria-label={`Otevřít kartu vozu ${car.name}`}
                         onClick={(event) => {
                           event.stopPropagation();
-                          window.open(car.photos[0], "_blank");
+                          selectCar(car);
                         }}
-                        style={{ cursor: "pointer" }}
-                      />
+                      >
+                        <img src={car.photos[0]} alt="" className="carPreview" />
+                      </button>
                     )}
 
                     <div className="cardTop">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase.js";
+import PhotoPreview from "./PhotoPreview.jsx";
 
 const pageSize = 100;
 const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -117,9 +118,7 @@ export default function ListingPhotos({ carId }) {
       <div className="photoGrid">
         {photos.map((photo, index) => (
           <div className="photoItem" key={photo.path}>
-            {photo.url && <a href={photo.url} target="_blank" rel="noreferrer">
-              <img src={photo.url} alt={`Fotografie pro inzerci ${index + 1}`} loading="lazy" />
-            </a>}
+            {photo.url && <PhotoPreview src={photo.url} alt={`Fotografie pro inzerci ${index + 1}`} />}
             <div className="photoActions">
               <button type="button" className="primary outline" onClick={() => download(photo, index)}>Stáhnout</button>
               <button type="button" className="danger outlineDanger" disabled={working} onClick={() => remove(photo)}>Smazat</button>

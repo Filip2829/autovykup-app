@@ -1,3 +1,4 @@
+import PhotoPreview from "./PhotoPreview.jsx";
 import "./DamagePhotoGallery.css";
 
 function isMobileDamagePhoto(url, vehicleId) {
@@ -21,9 +22,7 @@ export default function DamagePhotoGallery({ photos, gallery, vehicleId, childre
     <div className="damagePhotoGallery" aria-label="Fotografie poškození">
       {saved.map(({ id, url, description }, index) => (
         <figure className="damagePhoto" key={id || url}>
-          <a href={url} target="_blank" rel="noreferrer">
-            <img src={url} alt={description || `Fotografie poškození ${index + 1}`} loading="lazy" />
-          </a>
+          <PhotoPreview src={url} alt={description || `Fotografie poškození ${index + 1}`} />
           {description && <figcaption>{description}</figcaption>}
         </figure>
       ))}

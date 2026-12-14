@@ -1,3 +1,5 @@
+import PhotoPreview from "./PhotoPreview.jsx";
+
 export default function VehiclePhotos({
   selectedCar,
   addPhoto,
@@ -23,12 +25,7 @@ export default function VehiclePhotos({
       <div className="photoGrid">
         {selectedCar.photos.map((photo, index) => (
           <div key={index} className="photoItem">
-            <img
-              src={photo}
-              alt={`Fotka vozu ${index + 1}`}
-              onClick={() => window.open(photo, "_blank")}
-              style={{ cursor: "pointer" }}
-            />
+            <PhotoPreview src={photo} alt={`Fotka vozu ${index + 1}`} />
 
             <div className="photoActions">
               <button
