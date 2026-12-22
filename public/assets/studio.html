@@ -1,0 +1,194 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Opportunity · AI fotostudio</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:3vw;background:#f2f4f6;color:#152239;font:15px/1.5 system-ui}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #ccd4dc;padding-bottom:16px;letter-spacing:2px;font-size:12px}b{color:#006953}h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.05em;margin:20px 0}main{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:20px}aside,section{background:white;border-radius:20px;padding:18px;min-width:0}canvas{width:100%;border-radius:12px;display:block;margin:14px 0}button,select{cursor:pointer;background:#edf1f5;color:inherit;padding:12px;border:0;border-radius:10px;font:600 14px system-ui;max-width:100%}button:hover{background:#dce8ed}.prime,.prime:hover{background:#006953;color:white}button:disabled,fieldset:disabled{opacity:.5;cursor:default}aside button,aside select,input[type=range]{width:100%;margin:6px 0;accent-color:#006953}fieldset{border:0;padding:0;margin:16px 0}label{display:block;margin-top:12px}small,p{color:#526179;overflow-wrap:anywhere}#msg{font-weight:600;min-height:24px}#list{max-width:100%}progress{width:100%;accent-color:#006953}@media(max-width:800px){main{grid-template-columns:1fr}}
+</style>
+<header><strong>OPPORTUNITY &nbsp; / &nbsp; AUTOVÝKUP</strong><b>TESTOVACÍ VERZE</b></header>
+<h1>AI fotostudio</h1>
+<main><section><nav><button class="prime" id="pick">＋ Vybrat fotografie</button><input id="files" hidden type="file" accept="image/jpeg,image/png,image/webp" multiple><button id="compare" disabled>Ukázat originál</button></nav>
+<canvas id="view" width="2048" height="1536"></canvas>
+<select id="list" aria-label="Fotografie"><option>Žádná fotografie</option></select>
+<p role="status" id="msg">Vyber až 20 fotek nebo je sem přetáhni.</p><progress hidden id="bar"></progress>
+<small>JPG, WebP nebo PNG · Fotky zůstávají v prohlížeči. První spuštění stáhne model BiRefNet Lite (224 MB) a knihovnu ONNX. Doporučujeme počítač a Wi-Fi.</small></section>
+<aside><strong>01 &nbsp; Výřez vozidla</strong><p>Vyber celou sérii exteriérů. Fotky zpracujeme postupně.</p>
+<button id="go" class="prime" disabled>Zpracovat sadu</button><button id="stop" hidden>Zastavit</button>
+<fieldset id="settings"><strong>02 &nbsp; Studio pro celou sadu</strong>
+<label>Pozadí<select id="scene"><option>Classic · světle šedé</option><option>Premium · grafitové</option><option>White · bílé</option></select></label>
+<label>Velikost vozu<input type="range" min="65" max="96" value="86" id="size"></label>
+<label>Intenzita stínu<input type="range" value="70" id="shade"></label>
+<label><input type="checkbox" id="brand" checked> Nápis Opportunity</label></fieldset>
+<button id="save" disabled>Stáhnout JPG</button><button id="zip" disabled>Stáhnout hotové v ZIPu</button>
+<p>Výstup 2048 × 1536 px. Zkontroluj kola, anténu a skla. Registrační značky zůstávají viditelné.</p></aside></main>
+<script id="worker" type="text/plain">
+let session
+async function init(){
+ const base='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'
+ importScripts(base+'ort.min.js')
+ ort.env.wasm.numThreads=1
+ ort.env.wasm.wasmPaths=base
+ const url='https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx'
+ const cache=await caches.open('studio-birefnet-v1').catch(()=>null)
+ let r=await cache?.match(url)
+ if(!r){
+  r=await fetch(url)
+  if(!r.ok)throw Error('Model nelze načíst (HTTP '+r.status+')')
+  const reader=r.body.getReader(), chunks=[]
+  let total=0,last=0
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   chunks.push(value);total+=value.length
+   if(total-last>2e6){postMessage('Stahuji AI model · '+Math.round(total/1e6)+' / 224 MB');last=total}
+  }
+  r=new Response(new Blob(chunks))
+  if(cache)await cache.put(url,r.clone()).catch(()=>{})
+ }
+ postMessage('Připravuji model…')
+ session=await ort.InferenceSession.create(await r.arrayBuffer(),{executionProviders:['wasm'],enableCpuMemArena:false})
+}
+onmessage=async({data})=>{
+ try{
+  if(!session)await init()
+  postMessage('Odděluji vůz od pozadí…')
+  const n=1024**2,t=new Float32Array(3*n)
+  for(let c=0;c<3;c++){
+   const m=[.485,.456,.406][c],s=[.229,.224,.225][c]
+   for(let i=0;i<n;i++)t[c*n+i]=(data[4*i+c]/255-m)/s
+  }
+  const out=await session.run({[session.inputNames[0]]:new ort.Tensor('float32',t,[1,3,1024,1024])})
+  const a=(out.output_image||out[session.outputNames[0]]).data
+  if(a.length!==n)throw Error('Neznámý formát masky')
+  const mask=new Uint8ClampedArray(n)
+  for(let i=0;i<n;i++)mask[i]=255/(1+Math.exp(-a[i]))
+  postMessage(mask,[mask.buffer])
+ }catch(e){postMessage({error:String(e)})}
+}
+</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), W=2048,H=1536,ctx=$('view').getContext('2d')
+const say=t=>$('msg').textContent=t
+let rows=[],worker,busy=false,original=false,current,version=0,run=0
+const selected=()=>rows[$('list').selectedIndex]
+function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
+function studio(c){
+ const k=$('scene').selectedIndex
+ const colors=[['#fbfcfd','#adb7bf','#e3e7ea'],['#687480','#151c26','#3e4853'],['#fff','#e8ebee','#fff']][k]
+ let g=c.createLinearGradient(0,0,0,H)
+ g.addColorStop(0,colors[0]);g.addColorStop(.59,colors[1]);g.addColorStop(1,colors[2])
+ c.fillStyle=g;c.fillRect(0,0,W,H)
+ g=c.createRadialGradient(1024,650,0,1024,650,1200)
+ g.addColorStop(0,'#ffffff50');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,W,H)
+ if($('brand').checked){c.fillStyle=k===1?'#ffffffca':'#182735aa';c.font='bold 44px Arial';c.textAlign='center';c.fillText('O P P O R T U N I T Y',1024,112)}
+}
+function cut(row,img){
+ const m=canvas(1024,1024),d=m.createImageData(1024,1024)
+ let l=1024,r=0,t=1024,b=0
+ for(let i=0;i<row.mask.length;i++){
+  const a=row.mask[i];d.data[i*4+3]=a
+  if(a>125){const x=i%1024,y=i>>10;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
+ }
+ if(r<=l||b<=t)throw Error('Vůz se nepodařilo rozpoznat')
+ m.putImageData(d,0,0)
+ const scale=Math.min(1,3072/Math.max(img.width,img.height)),c=canvas(Math.round(img.width*scale),Math.round(img.height*scale))
+ const w=c.canvas.width,h=c.canvas.height
+ c.drawImage(img,0,0,w,h);c.globalCompositeOperation='destination-in';c.drawImage(m.canvas,0,0,w,h)
+ return {pic:c.canvas,x:l*w/1024,y:t*h/1024,w:(r-l+1)*w/1024,h:(b-t+1)*h/1024}
+}
+function render(c,obj){
+ studio(c)
+ const {pic,x,y,w,h}=obj,s=Math.min(W*$('size').value/100/w,H*.77/h)
+ const bottom=H*.89
+ c.save();c.translate(W/2,bottom);c.scale(w*s*.55,Math.min(145,h*s*.14))
+ let g=c.createRadialGradient(0,-.55,0,0,-.55,1)
+ g.addColorStop(0,'#05080aff');g.addColorStop(.6,'#05080aba');g.addColorStop(1,'#05080a00')
+ c.globalAlpha=$('shade').value/100;c.fillStyle=g;c.fillRect(-1,-1.55,2,2);c.restore()
+ c.drawImage(pic,W/2-(x+w/2)*s,bottom-(y+h)*s,pic.width*s,pic.height*s)
+}
+function draw(){
+ studio(ctx)
+ if(!current){if(!rows.length){ctx.textAlign='center';ctx.font='500 54px system-ui';ctx.fillStyle=$('scene').selectedIndex===1?'white':'#344459';ctx.fillText('Sem přetáhni fotografie vozu',1024,790)}return}
+ if(current.obj&&!original)render(ctx,current.obj)
+ else{const im=current.img,s=Math.min(W/im.width,H/im.height);ctx.drawImage(im,(W-im.width*s)/2,(H-im.height*s)/2,im.width*s,im.height*s)}
+}
+function controls(){
+ $('pick').disabled=busy;$('go').disabled=busy||!rows.some(r=>!r.mask)
+ $('compare').disabled=!current?.obj;$('compare').textContent=original?'Ukázat studio':'Ukázat originál'
+ $('save').disabled=busy||!current?.obj;$('zip').disabled=busy||!rows.some(r=>r.mask)
+ $('bar').hidden=!busy
+}
+async function preview(){
+ const v=++version,row=selected()
+ current?.img.close();current=null;original=false;controls();draw()
+ try{const img=await createImageBitmap(row.file)
+ if(v!==version){img.close();return}
+ current={img,obj:row.mask?cut(row,img):null};draw();controls()
+ }catch(e){say('Náhled se nezdařil. '+e.message)}
+}
+function choose(files){
+ if(busy)return
+ const valid=[...files].filter(f=>/^image\/(webp|png|jpeg)$/.test(f.type))
+ if(!valid.length||valid.length>20)return say('Vyber 1 až 20 fotek JPG, WebP nebo PNG.')
+ if(rows.some(r=>r.mask)&&!confirm('Nahradit aktuální sadu? Nestáhnuté úpravy se ztratí.'))return
+ rows=valid.map(file=>({file}));$('list').replaceChildren(...rows.map(r=>new Option(r.file.name)))
+ $('list').selectedIndex=0;say('Počet fotek ve frontě · '+rows.length);preview()
+}
+$('files').onchange=e=>{choose(e.target.files);e.target.value=''}
+$('pick').onclick=()=>$('files').click()
+ondragover=e=>e.preventDefault();ondrop=e=>{e.preventDefault();choose(e.dataTransfer.files)}
+$('list').onchange=preview;$('compare').onclick=()=>{original=!original;draw();controls()}
+$('settings').oninput=()=>{original=false;draw();controls()}
+function finish(t){busy=false;$('stop').hidden=true;$('settings').disabled=false;controls();say(t)}
+function stop(t){run++;worker?.terminate();worker=null;finish(t)}
+$('stop').onclick=()=>stop('Zastaveno. Hotové fotky můžeš stáhnout.')
+$('go').onclick=async()=>{
+ const token=++run;busy=true;controls();$('stop').hidden=false
+ try{
+ if(!worker){
+ const url=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}))
+ worker=new Worker(url);URL.revokeObjectURL(url)
+ }
+ $('bar').max=rows.length
+ for(const [i,row] of rows.entries()){
+ if(row.mask)continue
+ $('bar').value=i;const prefix=(i+1)+' / '+rows.length+' · ';say(prefix+'Načítám…')
+ let img
+ try{img=await createImageBitmap(row.file)}catch{ $('list').options[i].text='⚠ '+row.file.name;continue }
+ if(token!==run){img.close();return}
+ const c=canvas(1024,1024);c.drawImage(img,0,0,1024,1024);img.close()
+ const data=c.getImageData(0,0,1024,1024).data
+ const mask=await new Promise((ok,fail)=>{
+ worker.onerror=e=>fail(Error(e.message||'Výpočet selhal. Zkus Chrome na počítači.'))
+ worker.onmessage=({data})=>typeof data==='string'?say(prefix+data):data.error?fail(Error(data.error)):ok(data)
+ worker.postMessage(data,[data.buffer])
+ })
+ if(token!==run)return
+ if(!mask.some(a=>a>125)){$('list').options[i].text='⚠ '+row.file.name;continue}
+ row.mask=mask;$('list').options[i].text='✓ '+row.file.name;$('list').selectedIndex=i
+ await preview();if(token!==run)return
+ }
+ finish('Hotovo · '+rows.filter(r=>r.mask).length+' / '+rows.length+' fotek. Výsledek vyber v seznamu.')
+ }catch(e){if(token===run)stop('Chyba AI. '+e.message+' Zkontroluj připojení a zkus znovu.')}
+}
+function download(blob,name){
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+}
+const jpg=c=>new Promise((resolve,reject)=>c.canvas.toBlob(b=>b?resolve(b):reject(Error('Export selhal')),'image/jpeg',.94))
+const nameFor=r=>(rows.indexOf(r)+1)+'-'+r.file.name.replace(/\.[^.]+$/,'')+'-studio.jpg'
+$('save').onclick=async()=>{try{const c=canvas(W,H),name=nameFor(selected());render(c,current.obj);download(await jpg(c),name)}catch(e){say(e.message)}}
+$('zip').onclick=async()=>{
+ busy=true;controls();$('settings').disabled=true;say('Připravuji ZIP…')
+ try{
+ const {zipSync}=await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js')
+ const files={},c=canvas(W,H)
+ for(const [i,row] of rows.entries()){
+ if(!row.mask)continue
+ $('bar').value=i
+ const img=await createImageBitmap(row.file)
+ try{render(c,cut(row,img))}finally{img.close()}
+ files[nameFor(row)]=new Uint8Array(await (await jpg(c)).arrayBuffer())
+ }
+ download(new Blob([zipSync(files,{level:0})],{type:'application/zip'}),'Opportunity-studio.zip');finish('ZIP je připravený.')
+ }catch(e){finish('ZIP se nezdařil. Stáhni jednotlivé JPG. '+e.message)}
+}
+draw()
+</script></html>
