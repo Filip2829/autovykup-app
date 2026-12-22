@@ -12,8 +12,8 @@
 <aside><strong>01 &nbsp; Výřez vozidla</strong><p>Vyber celou sérii exteriérů. Fotky zpracujeme postupně.</p>
 <button id="go" class="prime" disabled>Zpracovat sadu</button><button id="stop" hidden>Zastavit</button>
 <fieldset id="settings"><strong>02 &nbsp; Studio pro celou sadu</strong>
-<label>Pozadí<select id="scene"><option>Classic · světle šedé</option><option>Premium · grafitové</option><option>White · bílé</option></select></label>
-<label>Velikost vozu<input type="range" min="65" max="96" value="86" id="size"></label>
+<label>Pozadí<select id="scene"><option>A · Opportunity Classic</option><option>Premium · grafitové</option><option>White · bílé</option></select></label>
+<label>Velikost vozu<input type="range" min="65" max="96" value="78" id="size"></label>
 <label>Intenzita stínu<input type="range" value="70" id="shade"></label>
 <label><input type="checkbox" id="brand" checked> Nápis Opportunity</label></fieldset>
 <button id="save" disabled>Stáhnout JPG</button><button id="zip" disabled>Stáhnout hotové v ZIPu</button>
@@ -70,7 +70,37 @@ const say=t=>$('msg').textContent=t
 let rows=[],worker,busy=false,original=false,current,version=0,run=0
 const selected=()=>rows[$('list').selectedIndex]
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
+let backdrop
+function classic(c){
+ if(!backdrop){
+  const b=canvas(W,H)
+  const wall=b.createRadialGradient(1024,390,90,1024,390,1210)
+  wall.addColorStop(0,'#fafafc');wall.addColorStop(.65,'#d7d8dd');wall.addColorStop(1,'#aaaab1')
+  b.fillStyle=wall;b.fillRect(0,0,W,H)
+  const floor=b.createLinearGradient(0,760,0,H)
+  floor.addColorStop(0,'#bdbdc2');floor.addColorStop(.19,'#dedee1');floor.addColorStop(1,'#b6b6b9')
+  b.beginPath();b.moveTo(0,818);b.quadraticCurveTo(1024,720,W,818)
+  b.lineTo(W,H);b.lineTo(0,H);b.closePath()
+  b.fillStyle=floor;b.fill()
+  const pixels=b.getImageData(0,760,W,H-760)
+  let seed=233
+  for(let i=0;i<pixels.data.length;i+=4){
+   seed=Math.imul(seed,1664525)+1013904223|0
+   const grain=seed/536870912
+   for(let j=0;j<3;j++)pixels.data[i+j]+=grain
+  }
+  b.putImageData(pixels,0,760);backdrop=b.canvas
+ }
+ c.drawImage(backdrop,0,0)
+ if(!$('brand').checked)return
+ c.save();c.font='600 88px Arial';c.textAlign='center'
+ c.shadowColor='#16161c66';c.shadowBlur=15;c.shadowOffsetY=12
+ c.fillStyle='#353539';c.fillText('O P P O R T U N I T Y',1024,176)
+ c.shadowColor='transparent';c.fillStyle='#626268';c.fillText('O P P O R T U N I T Y',1024,173)
+ c.restore()
+}
 function studio(c){
+ if($('scene').selectedIndex===0)return classic(c)
  const k=$('scene').selectedIndex
  const colors=[['#fbfcfd','#adb7bf','#e3e7ea'],['#687480','#151c26','#3e4853'],['#fff','#e8ebee','#fff']][k]
  let g=c.createLinearGradient(0,0,0,H)
@@ -96,12 +126,28 @@ function cut(row,img){
 }
 function render(c,obj){
  studio(c)
- const {pic,x,y,w,h}=obj,s=Math.min(W*$('size').value/100/w,H*.77/h)
+ const {pic,x,y,w,h}=obj,s=Math.min(W*$('size').value/100/w,H*.74/h)
  const bottom=H*.89
  c.save();c.translate(W/2,bottom);c.scale(w*s*.55,Math.min(145,h*s*.14))
  let g=c.createRadialGradient(0,-.55,0,0,-.55,1)
  g.addColorStop(0,'#05080aff');g.addColorStop(.6,'#05080aba');g.addColorStop(1,'#05080a00')
  c.globalAlpha=$('shade').value/100;c.fillStyle=g;c.fillRect(-1,-1.55,2,2);c.restore()
+ // Follow the lower silhouette, including wheels at different depths.
+ if($('scene').selectedIndex===0){
+  const strip=canvas(256,192)
+  strip.drawImage(pic,x,y,w,h,0,0,256,192)
+  const alpha=strip.getImageData(0,0,256,192).data
+  c.save();c.fillStyle='#151419';c.globalAlpha=$('shade').value/100*.78
+  c.filter='blur(19px)';c.beginPath()
+  for(let i=0;i<256;i++){
+   let j=191
+   while(j>0&&alpha[(j*256+i)*4+3]<150)j--
+   if(j<90)continue
+   const px=W/2+(i/256-.5)*w*s,py=bottom+(j/192-1)*h*s
+   c.rect(px,py-65,w*s/256+1,83)
+  }
+  c.fill();c.restore()
+ }
  c.drawImage(pic,W/2-(x+w/2)*s,bottom-(y+h)*s,pic.width*s,pic.height*s)
 }
 function draw(){
