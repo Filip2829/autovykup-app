@@ -54,3 +54,5 @@
   .auto1ReportCard { grid-template-columns: 1fr 1fr; }
   .auto1ReportDetails { grid-column: 1 / -1; }
 }
+
+.auto1ReportCard:focus { outline: 2px solid #93c5fd; outline-offset: 3px; scroll-margin-top: 16px; }

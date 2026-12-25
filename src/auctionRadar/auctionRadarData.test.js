@@ -10,6 +10,7 @@ import {
   emptyAuctionVehicleForm,
   filterAuctionVehicles,
   getAuctionUrgency,
+  getRadarVehicles,
   validateAuctionVehicleForm,
 } from "./auctionRadarData.js";
 
@@ -150,4 +151,12 @@ test("rejects an invalid VIN and negative operating costs", () => {
   });
   assert.ok(errors.vin);
   assert.ok(errors.auctionFeeCzk);
+});
+
+test("live radar excludes demo vehicles; explicit preview retains them", () => {
+  const real = { id: "real-verified", dataStatus: "verified" };
+  assert.deepEqual(getRadarVehicles([]), []);
+  assert.deepEqual(getRadarVehicles([real], false), [real]);
+  assert.deepEqual(getRadarVehicles([], true), demoAuctionVehicles);
+  assert.deepEqual(getRadarVehicles([real], true), [real, ...demoAuctionVehicles]);
 });

@@ -6,7 +6,7 @@ import {
   auctionRadarCriteria,
   buildVerifiedAuctionVehicle,
   calculateAuctionEconomics,
-  demoAuctionVehicles,
+  getRadarVehicles,
   emptyAuctionVehicleForm,
   filterAuctionVehicles,
   getAuctionUrgency,
@@ -33,7 +33,7 @@ const formatPrice = (value) => new Intl.NumberFormat("cs-CZ", {
 }).format(value);
 const formatNumber = (value) => new Intl.NumberFormat("cs-CZ").format(value);
 
-export default function AuctionRadar({ onBack }) {
+export default function AuctionRadar({ onBack, reportFocus = null, isPreview = false }) {
   const [customVehicles, setCustomVehicles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -49,7 +49,8 @@ export default function AuctionRadar({ onBack }) {
     () => Object.fromEntries(customVehicles.map((vehicle) => [vehicle.id, vehicle.decision])),
     [customVehicles],
   );
-  const allVehicles = useMemo(() => [...customVehicles, ...demoAuctionVehicles], [customVehicles]);
+  // Demonstration cards are only for the explicit preview, never the live radar.
+  const allVehicles = useMemo(() => getRadarVehicles(customVehicles, isPreview), [customVehicles, isPreview]);
   const visibleVehicles = useMemo(
     () => filterAuctionVehicles(allVehicles, { ...filters, decisions }),
     [allVehicles, filters, decisions],
@@ -156,7 +157,7 @@ export default function AuctionRadar({ onBack }) {
         <div>
           <p className="label">Nový modul</p>
           <h2>Aukční radar</h2>
-          <p>Předvýběr vozů Renault a Dacia fyzicky v ČR do 500 000 Kč. Finální rozhodnutí zůstává vždy na vás.</p>
+          <p>Reporty AUTO1 a ručně ověřené nabídky Renault či Dacia z ČR do 500 000 Kč. Finální rozhodnutí zůstává vždy na vás.</p>
         </div>
         <div className="auctionRadarMode"><span>Ručně ověřené nabídky</span><strong>{customVehicles.length} záznamů</strong></div>
       </div>
@@ -164,8 +165,8 @@ export default function AuctionRadar({ onBack }) {
       <div className="auctionRadarNotice" role="status">
         <BadgeCheck size={21} />
         <div>
-          <strong>Ukázkové a ověřené nabídky jsou vždy jasně oddělené.</strong>
-          <p>Skutečný záznam lze uložit jen s odkazem na původní aukci a potvrzením ruční kontroly. Ukázkové karty zůstávají označené jako neověřené.</p>
+          <strong>{isPreview ? "Ukázkové a ověřené nabídky jsou jasně oddělené." : "Pouze ověřené nabídky a reporty."}</strong>
+          <p>Skutečný záznam lze uložit jen s odkazem na původní aukci a potvrzením ruční kontroly. {isPreview ? "Ukázkové karty jsou označené jako neověřené." : "Reporty AUTO1 jsou k dispozici v samostatném přehledu."}</p>
         </div>
       </div>
 
@@ -180,7 +181,7 @@ export default function AuctionRadar({ onBack }) {
         </button>
       </div>
 
-      <Auto1RadarReports />
+      <Auto1RadarReports reportFocus={reportFocus} />
 
       {saveMessage && <div className="auctionSaveMessage" role="status"><Check size={18} /> {saveMessage}</div>}
       {errorMessage && <div className="auctionErrorMessage" role="alert"><Ban size={18} /> {errorMessage}</div>}
@@ -310,7 +311,7 @@ export default function AuctionRadar({ onBack }) {
       )}
 
       <div className="auctionRadarFilters">
-        <div className="auctionRadarFilterTitle"><Filter size={18} /> Přednastavená kritéria</div>
+        <div className="auctionRadarFilterTitle"><Filter size={18} /> Ručně vložené nabídky · nastavená kritéria</div>
         <div className="auctionRadarChips"><span>Renault + Dacia</span><span>Česká republika</span><span>Max. 500 000 Kč</span></div>
         <label className="auctionRadarSearch">
           <Search size={18} />
@@ -345,7 +346,7 @@ export default function AuctionRadar({ onBack }) {
       </div>
 
       <div className="auctionRadarResultsTop">
-        <div><strong>{visibleVehicles.length}</strong> kandidáti v aktuálním výběru</div>
+        <div><strong>{visibleVehicles.length}</strong> {isPreview ? "kandidáti v aktuálním výběru" : "ručně vložené nabídky v aktuálním výběru"}</div>
         <span>Automatické přihazování je vypnuto</span>
       </div>
 
@@ -417,7 +418,7 @@ export default function AuctionRadar({ onBack }) {
           );
         })}
       </div>
-      {!isLoading && visibleVehicles.length === 0 && <div className="auctionRadarEmpty">Tomuto filtru neodpovídá žádný kandidát.</div>}
+      {!isLoading && visibleVehicles.length === 0 && <div className="auctionRadarEmpty">{!customVehicles.length && !isPreview ? "Zatím žádné ručně vložené ověřené nabídky." : "Tomuto filtru neodpovídá žádný kandidát."}</div>}
     </section>
   );
 }

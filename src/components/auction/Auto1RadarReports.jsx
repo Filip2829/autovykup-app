@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, FileText } from "lucide-react";
 import { supabase } from "../../supabase.js";
 import "./auto1RadarReports.css";
@@ -60,7 +60,7 @@ function Auto1ReportCard({ report, onDecision }) {
   }
 
   return (
-    <article className="auto1ReportCard">
+    <article className="auto1ReportCard" id={`auto1-report-${report.listing_id}`} tabIndex={-1}>
       <div className="auto1ReportDetails">
         <h4>{report.title}</h4>
         <p>AUTO1 {report.listing_id} · VIN {report.vin}</p>
@@ -85,9 +85,11 @@ function Auto1ReportCard({ report, onDecision }) {
   );
 }
 
-export default function Auto1RadarReports() {
+export default function Auto1RadarReports({ reportFocus = null }) {
   const [reports, setReports] = useState([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const lastFocus = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -95,16 +97,25 @@ export default function Auto1RadarReports() {
       .then(({ data, error: requestError }) => {
         if (!active) return;
         if (requestError) setError("Reporty AUTO1 se nepodařilo načíst.");
-        else setReports(data ?? []);
+        else { setReports(data ?? []); setError(""); }
+        setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [reportFocus]);
 
-  if (!reports.length && !error) return null;
+  useEffect(() => {
+    if (!reportFocus || lastFocus.current === reportFocus) return;
+    const card = document.getElementById(`auto1-report-${reportFocus.listingId}`);
+    if (!card) return;
+    lastFocus.current = reportFocus;
+    card.scrollIntoView({ block: "start" });
+    card.focus({ preventScroll: true });
+  }, [reportFocus, reports]);
   return (
     <section className="auto1RadarReports" aria-label="Reporty AUTO1">
       <h3><FileText size={20} /> Reporty AUTO1</h3>
       {error && <p role="alert">{error}</p>}
+      {!reports.length && !error && <p className="auctionRadarEmpty">{loading ? "Načítám reporty AUTO1…" : "Zatím žádné ověřené reporty AUTO1. Nové nabídky se objeví po uložení reportu."}</p>}
       {reports.map(report => <Auto1ReportCard key={report.listing_id} report={report}
         onDecision={updated => setReports(current => current.map(item => item.listing_id === updated.listing_id ? updated : item))} />)}
     </section>

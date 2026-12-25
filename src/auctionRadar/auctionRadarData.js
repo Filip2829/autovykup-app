@@ -247,6 +247,10 @@ export const demoAuctionVehicles = [
   },
 ];
 
+export function getRadarVehicles(verifiedVehicles, isPreview = false) {
+  return isPreview ? [...verifiedVehicles, ...demoAuctionVehicles] : verifiedVehicles;
+}
+
 export function filterAuctionVehicles(vehicles, filters) {
   const normalizedQuery = filters.query.trim().toLocaleLowerCase("cs");
 
