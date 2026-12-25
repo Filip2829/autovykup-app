@@ -668,6 +668,7 @@ export default function App() {
   const [newMatchCount, setNewMatchCount] = useState(0);
   const [appNotification, setAppNotification] = useState(null);
   const [managerRequestFocus, setManagerRequestFocus] = useState(null);
+  const [auctionReportFocus, setAuctionReportFocus] = useState(null);
   const [listMode, setListMode] = useState("valuation");
   const marketingCardRef = useRef(null);
   const [vehicleDocuments, setVehicleDocuments] = useState([]);
@@ -851,6 +852,11 @@ export default function App() {
       setManagerRequestFocus(requestId);
       setView("onlineValuations");
     }
+  }
+
+  function openAuctionReport(listingId) {
+    setAuctionReportFocus({ listingId });
+    setView("auctionRadar");
   }
 
   async function refreshCustomers() {
@@ -1917,7 +1923,7 @@ export default function App() {
             <h1>AutoVýkup</h1>
           </div>
         </header>
-        <AuctionRadar onBack={() => { window.location.search = ""; }} />
+        <AuctionRadar isPreview onBack={() => { window.location.search = ""; }} />
       </div>
     );
   }
@@ -1979,7 +1985,7 @@ export default function App() {
         </div>
 
         <div className="headerActions">
-          <ManagerValuationNotifications key={user.id} userId={user.id} onOpenSource={openManagerValuationSource} />
+          <ManagerValuationNotifications key={user.id} userId={user.id} onOpenSource={openManagerValuationSource} onOpenAuction={openAuctionReport} />
           <button className="primary" onClick={() => setView("new")}>
             <Plus size={18} />
             Nový výkup
@@ -2093,9 +2099,8 @@ export default function App() {
               <div className="module auctionRadarMenuCard">
                 <Radar />
                 <h3>Aukční radar</h3>
-                <p>Renault a Dacia · ČR · do 500 000 Kč</p>
-                <span className="menuDemoBadge">První verze</span>
-                <button onClick={() => setView("auctionRadar")}>Otevřít</button>
+                <p>Reporty AUTO1 · ověřené aukční nabídky</p>
+                <button onClick={() => { setAuctionReportFocus(null); setView("auctionRadar"); }}>Otevřít</button>
               </div>
 
               <div className="module">
@@ -2155,7 +2160,7 @@ export default function App() {
       )}
 
       {view === "auctionRadar" && (
-        <AuctionRadar onBack={() => setView("home")} />
+        <AuctionRadar reportFocus={auctionReportFocus} onBack={() => { setAuctionReportFocus(null); setView("home"); }} />
       )}
 
       {view === "customerForm" && (
