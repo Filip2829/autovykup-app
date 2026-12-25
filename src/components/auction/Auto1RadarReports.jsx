@@ -68,8 +68,7 @@ function Auto1ReportCard({ report, onDecision }) {
         <a href={`https://www.auto1.com/cs/app/merchant/car/${report.listing_id}`} target="_blank" rel="noreferrer">Otevřít nabídku <ExternalLink size={14} /></a>
       </div>
       <dl className="auto1ReportCosts">
-        <div><dt>Náklady včetně rezervy</dt><dd>{money.format(report.total_cost_czk)}</dd></div>
-        <div><dt>Náklady + 40 000 Kč</dt><dd>{money.format(Number(report.total_cost_czk) + 40000)}</dd></div>
+        <div><dt>Odhad nákladů vč. DPH</dt><dd>{money.format(report.total_cost_czk)}</dd></div>
       </dl>
       <label className="auto1ReportDecision">
         Rozhodnutí
