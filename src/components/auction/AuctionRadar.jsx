@@ -34,6 +34,28 @@ const formatPrice = (value) => new Intl.NumberFormat("cs-CZ", {
 const formatNumber = (value) => new Intl.NumberFormat("cs-CZ").format(value);
 
 export default function AuctionRadar({ onBack, reportFocus = null, isPreview = false }) {
+  // The live radar is the AUTO1 PDF inbox. Keep the legacy manual workflow
+  // isolated in the explicitly requested preview, including its data.
+  if (isPreview) return <ManualAuctionRadarPreview onBack={onBack} reportFocus={reportFocus} isPreview />;
+
+  return (
+    <section className="auctionRadarPage">
+      <button className="back bigBack" type="button" onClick={onBack}>
+        <ArrowLeft size={18} /> Zpět na rozcestník
+      </button>
+      <div className="auctionRadarHero">
+        <div className="auctionRadarHeroIcon"><Radar /></div>
+        <div>
+          <h2>Aukční radar</h2>
+          <p>Ověřené nabídky AUTO1 a jejich PDF reporty. Finální rozhodnutí zůstává vždy na vás.</p>
+        </div>
+      </div>
+      <Auto1RadarReports reportFocus={reportFocus} />
+    </section>
+  );
+}
+
+function ManualAuctionRadarPreview({ onBack, reportFocus, isPreview }) {
   const [customVehicles, setCustomVehicles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
