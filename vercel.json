@@ -45,7 +45,8 @@
     "api/studio.js": {
       "maxDuration": 120,
       "includeFiles": "src/studio/*.{svg,onnx,jpg,png}",
-      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32,linux/arm64}/**"
+      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v3/{darwin/**,win32/**,linux/arm64/**,linux/x64/*cuda*,linux/x64/*tensorrt*}"
     }
-  }
+  },
+  "installCommand": "ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci"
 }
