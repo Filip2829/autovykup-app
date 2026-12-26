@@ -1,0 +1,10 @@
+AutoVýkup – Fotostudio
+U²-Net (U2NETP) by Xuebin Qin et al., https://github.com/xuebinqin/U-2-Net
+ONNX conversion distributed via https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+Apache License 2.0, see LICENSE-U2NET.txt
+YuNet license plate detector contributed by Dong Xu, Watrix.ai, OpenCV Zoo
+https://huggingface.co/opencv/license_plate_detection_yunet
+license_plate_detection_lpd_yunet_2023mar.onnx, Apache License 2.0, see LICENSE-YUNET.txt
+Logo Autocentrum Brno-Líšeň Opportunity – www.opportunity.cz
+This application uses ONNX Runtime (MIT), sharp (Apache-2.0) and fflate (MIT).
+

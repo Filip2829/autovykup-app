@@ -1,12 +1,51 @@
 {
-  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }],
-  "headers": [{ "source": "/nabidka-vozu/:path*", "headers": [
-    { "key": "Referrer-Policy", "value": "no-referrer" },
-    { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-    { "key": "Cache-Control", "value": "no-store" }
-  ] }, { "source": "/naceneni-vozu/:path*", "headers": [
-    { "key": "Referrer-Policy", "value": "no-referrer" },
-    { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-    { "key": "Cache-Control", "value": "no-store" }
-  ] }]
+  "rewrites": [
+    {
+      "source": "/((?!assets/|api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/nabidka-vozu/:path*",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/naceneni-vozu/:path*",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/studio.js": {
+      "maxDuration": 120,
+      "includeFiles": "src/studio/*.{svg,onnx,jpg,png}",
+      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32,linux/arm64}/**"
+    }
+  }
 }
