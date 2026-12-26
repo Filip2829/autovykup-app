@@ -18,9 +18,12 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.1",
+    "fflate": "0.8.2",
     "lucide-react": "^1.16.0",
+    "onnxruntime-node": "1.21.0",
     "react": "^19.2.6",
-    "react-dom": "^19.2.6"
+    "react-dom": "^19.2.6",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

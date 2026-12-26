@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BellRing,
+  BellRing, Camera,
   CheckCircle,
   CircleDot,
   ClipboardList,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import "./App.css";
+const PhotoStudio = lazy(() => import("./studio/studio.jsx"));
 import { supabase } from "./supabase";
 import VehicleTechnical from "./components/VehicleTechnical";
 import VehiclePricing from "./components/VehiclePricing";
@@ -660,7 +661,7 @@ export default function App() {
   const [cars, setCars] = useState([]);
   const [query, setQuery] = useState("");
   const [selectedCar, setSelectedCar] = useState(null);
-  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get("mobile-inspection") === "1" ? "mobileInspection" : (new URLSearchParams(window.location.search).has("valuation") || window.location.pathname.replace(/\/$/, "") === "/poptavky-naceneni") ? "onlineValuations" : "home");
+  const [view, setView] = useState(() => window.location.pathname.replace(/\/$/,"") === "/fotostudio" ? "studio" : new URLSearchParams(window.location.search).get("mobile-inspection") === "1" ? "mobileInspection" : (new URLSearchParams(window.location.search).has("valuation") || window.location.pathname.replace(/\/$/, "") === "/poptavky-naceneni") ? "onlineValuations" : "home");
   const [customers, setCustomers] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [customersLoading, setCustomersLoading] = useState(false);
@@ -1959,6 +1960,8 @@ export default function App() {
     );
   }
 
+  if (view === "studio") return <Suspense fallback={<p>Načítám fotostudio…</p>}><PhotoStudio onBack={() => {window.history.replaceState(null,"","/"); setView("home")}} /></Suspense>;
+
   const selectedLifecycleSection = selectedCar
     ? getVehicleLifecycleSection(selectedCar.status)
     : "valuation";
@@ -2096,6 +2099,12 @@ export default function App() {
               </div>
 
               <ValuationMenuCard onOpen={() => { setManagerRequestFocus(null); setView("onlineValuations"); }} />
+              <div className="module">
+                <Camera />
+                <h3>Fotostudio</h3>
+                <p>Úpravy exteriéru pro inzerci, logo na SPZ a export fotografií</p>
+                <button onClick={() => { window.history.replaceState(null,"","/fotostudio"); setView("studio"); }}>Otevřít fotostudio</button>
+              </div>
               <div className="module auctionRadarMenuCard">
                 <Radar />
                 <h3>Aukční radar</h3>
